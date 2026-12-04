@@ -1,0 +1,85 @@
+name: Sanity check
+
+# Daily check that the mod still validates and passes its tests against the newest Claude Code.
+# No API key and no secrets are used. The only token is the built-in GITHUB_TOKEN, for the alert issue.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      claude_version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      # Official native installer from the Claude Code setup docs (https://code.claude.com/docs/en/setup).
+      - name: Install the newest Claude Code
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Print the Claude Code version
+        id: version
+        run: |
+          claude --version
+          echo "version=$(claude --version | head -n 1)" >> "$GITHUB_OUTPUT"
+
+      - name: Validate the plugin
+        run: claude plugin validate .
+
+      - name: Run the tests
+        run: claude plugin test .
+
+      - name: Set up Bun (runs the table script)
+        uses: oven-sh/setup-bun@v2
+
+      - name: README hint table matches the code
+        run: bash tools/check-readme-table.sh
+
+  alert:
+    needs: check
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Sanity check failed
+    steps:
+      - name: Open or update the issue on a scheduled failure
+        if: ${{ needs.check.result != 'success' && github.event_name == 'schedule' }}
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          step=$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '[.jobs[] | select(.name=="check") | .steps[] | select(.conclusion=="failure") | .name][0] // "unknown (the job did not finish)"')
+          version="${{ needs.check.outputs.claude_version }}"
+          body="The daily sanity check failed.
+
+          - Claude Code version: ${version:-unknown (not installed)}
+          - Failing step: $step
+          - Run: $run_url"
+          num=$(gh issue list --state open --limit 100 --json number,title --jq ".[] | select(.title==\"$TITLE\") | .number" | head -n 1)
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi
+
+      - name: Close the issue when a run passes
+        if: ${{ needs.check.result == 'success' }}
+        run: |
+          for num in $(gh issue list --state open --limit 100 --json number,title --jq ".[] | select(.title==\"$TITLE\") | .number"); do
+            gh issue close "$num" --comment "Fixed: the sanity check passed in run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID (${{ needs.check.outputs.claude_version }})."
+          done
