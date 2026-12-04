@@ -17,7 +17,7 @@ The copy needs four renames. All four are written inside `hooks/register.ts`, so
 | Tool names | `mcp__selfcompact__self_compact`, `mcp__selfcompact__selfcompact_status` | `mcp__selfcompact-test__...` |
 | State owner (`JOB`, `META`, `HINTS`) | `plugin: 'selfcompact'` | `plugin: 'selfcompact-test'` |
 | Slash command | `/selfcompact` | `/sctest` |
-| Log folder (`LOGDIR`) | fixed folder, see `register.ts` | a folder inside the test root |
+| Log folder | `<session scratchpad>/selfcompact-log` | the same, found by session id (`tc_logdir`) |
 
 In every other test file, read `/sctest` as the test copy's `/selfcompact`.
 
@@ -38,7 +38,7 @@ In every other test file, read `/sctest` as the test copy's `/selfcompact`.
    ```
    bash tests/test_setup_isolated/setup.sh <clone>
    ```
-   It prints `TC_ROOT=<folder>`. The folder holds `mod/` (the copy), `repo/` (the scratch repo), `log/` (the event log). It stops with a message if one of the renames did not take effect.
+   It prints `TC_ROOT=<folder>`. The folder holds `mod/` (the copy), `repo/` (the scratch repo), `log/` (unused since 0.6). It stops with a message if one of the renames did not take effect.
 3. In every new shell, load the helpers:
    ```
    export TC_ROOT=<folder from step 2>
@@ -86,4 +86,4 @@ Paste into the table in `tests/README.md`: the output of `claude --version`, the
 
 ## Based on
 
-`hooks/register.ts`: the state owner constants, `LOGDIR`, the command and tool names, and the command matcher. The automated bench copies the mod and rewrites `LOGDIR` the same way. The rename of the tool names and the state owner was found by trying the copy: with only `plugin.json` changed, the status tool failed.
+`hooks/register.ts`: the state owner constants, the command and tool names, and the command matcher. 0.6 writes the log into the session's own scratchpad (`<scratchpad>/selfcompact-log`). The harness and the automated bench find it by session id, so no constant is rewritten. The rename of the tool names and the state owner was found by trying the copy: with only `plugin.json` changed, the status tool failed.

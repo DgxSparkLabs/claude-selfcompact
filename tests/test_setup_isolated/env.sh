@@ -34,9 +34,17 @@ tc_idle() {                                                         # idle = no 
   [ $(( $(date +%s) - $(stat -c %Y "$TC_TRANSCRIPT") )) -gt 4 ]
 }
 tc_wait_idle() { sleep 3; for _ in $(seq "${1:-120}"); do [ -f "$TC_TRANSCRIPT" ] && tc_idle && { sleep 2; tc_idle && return 0; }; sleep 1; done; return 1; }   # call it right after tc_type
-tc_events() { ls "$TC_LOGDIR" | sed -E 's/^([0-9]+)-[0-9]+-[a-z0-9]+-(.*)\.json$/\1 \2/'; }   # "<ms clock> <event kind>" in time order
-tc_event()  { for f in "$TC_LOGDIR"/*-"$1".json; do [ -f "$f" ] && cat "$f" && echo; done; }   # full JSON of one kind
+tc_logdir() {                                                       # 0.6 logs into the session scratchpad: find the folder of THIS session by its id
+  local d
+  for d in /tmp/claude-*/*/*/scratchpad/selfcompact-log; do
+    [ -d "$d" ] || continue
+    if grep -lq "$TC_SID" "$d"/*session.start.json 2>/dev/null; then echo "$d"; return 0; fi
+  done
+  return 1
+}
+tc_events() { local d; d=$(tc_logdir) || return 0; ls "$d" | sed -E 's/^([0-9]+)-[0-9]+-[a-z0-9]+-(.*)\.json$/\1 \2/'; }   # "<ms clock> <event kind>" in time order
+tc_event()  { local d f; d=$(tc_logdir) || return 0; for f in "$d"/*-"$1".json; do [ -f "$f" ] && cat "$f" && echo; done; return 0; }   # full JSON of one kind
 tc_check()  { python3 -I "$TC_HERE/../test_setup_isolated/transcript.py" "$TC_TRANSCRIPT" "$@"; }
-tc_fresh()  { cat /proc/sys/kernel/random/uuid > "$TC_ROOT/sid"; TC_SID="$(cat "$TC_ROOT/sid")"; TC_TRANSCRIPT="$HOME/.claude/projects/$TC_SLUG/$TC_SID.jsonl"; for f in "$TC_LOGDIR"/*.json; do [ -e "$f" ] && rm "$f"; done; return 0; }   # new session id and empty event log, for the next test
+tc_fresh()  { cat /proc/sys/kernel/random/uuid > "$TC_ROOT/sid"; TC_SID="$(cat "$TC_ROOT/sid")"; TC_TRANSCRIPT="$HOME/.claude/projects/$TC_SLUG/$TC_SID.jsonl"; return 0; }   # new session id; a new session gets its own scratchpad, so its event log starts empty
 tc_reset_levels() { tc_type "/sctest levels 27% 34% 42% 50% 55% 60% 65% 70% 78% 80% 82% 84% 86% 90% hard 90%"; sleep 4; }   # put the copy's levels back to the defaults; run it after any test that set its own
 tc_stop()   { tmux kill-session -t "=$TC_NAME"; }                    # exact name only

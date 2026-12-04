@@ -14,10 +14,8 @@ sed -i "s/mcp__selfcompact__/mcp__selfcompact-test__/g; s/plugin: 'selfcompact',
 grep -q "mcp__selfcompact-test__self_compact" "$MOD/hooks/register.ts" || { echo "tool rename failed"; exit 1; }
 grep -q "command: 'sctest'" "$MOD/hooks/register.ts" || { echo "command rename failed"; exit 1; }
 grep -q "plugin: 'selfcompact-test', key: 'job'" "$MOD/hooks/register.ts" || { echo "state owner rename failed"; exit 1; }
-# 3. a different log folder: the mod writes one JSON file per event there
-sed -i "s#^const LOGDIR = '[^']*'#const LOGDIR = '$LOGDIR'#" "$MOD/hooks/register.ts"
+# 3. no log folder to rewrite: 0.6 logs into the session scratchpad; env.sh finds it by session id (tc_logdir)
 grep -q "\"name\": \"selfcompact-test\"" "$MOD/.claude-plugin/plugin.json" || { echo "name edit failed"; exit 1; }
-grep -q "^const LOGDIR = '$LOGDIR'" "$MOD/hooks/register.ts" || { echo "LOGDIR edit failed"; exit 1; }
 # 4. let the agent call the test copy's tools without a permission prompt
 cat > "$REPO/.claude/settings.json" <<JSON
 {"permissions":{"allow":["mcp__selfcompact-test__self_compact","mcp__selfcompact-test__selfcompact_status"]}}

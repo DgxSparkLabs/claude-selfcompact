@@ -233,7 +233,7 @@ Files: `hooks/register.ts` is the module. `hooks/render.tsx` draws the meter. `h
 
 ## Limits
 
-- The forced compaction at the hard line is checked by a unit test only. It was not seen in a full session.
+- The forced compaction at the hard line is checked by a unit test, and by a hand-test procedure (`tests/test_forced_compaction_at_hard_level`). The automated bench does not cover it.
 - Early access: the plugin uses the hooks API, which may change between Claude Code versions.
 - A compaction waits for the right moment. Under a constant stream of messages with `idle`, it waits. After 3 minutes the agent gets a notice. The note is kept.
 - At most 3 self-compactions per hour. A fourth call is refused with a message.
