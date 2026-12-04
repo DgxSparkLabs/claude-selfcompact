@@ -35,7 +35,7 @@ In the test copy the command is `/sctest` (see `test_setup_isolated`).
    ```
 5. Ask the agent for the status tool answer:
    ```
-   tc_type "Call the selfcompact_status tool and reply with its text, nothing else."
+   tc_type "Call the selfcompact_status tool with detail true and reply with its text, nothing else."
    tc_wait_idle
    tc_check results | tail -1
    ```
@@ -43,11 +43,11 @@ In the test copy the command is `/sctest` (see `test_setup_isolated`).
 ## Pass / fail
 
 Pass, all of:
-- Step 1 (after step 0): a line like `ctx 34k/1000k (3%) · next: level 1 at 27% (270k) · hard 900k`, then `levels: level 1 27% = 270k, ... level 14 90% = 900k; hard 90%; cycles: N` (N = compactions in this session).
-- Step 2: `levels: level 1 180k = 18%, early 40% = 400k, level 3 80% = 800k; hard 90%; cycles: 0`. Percent levels show their tokens, token levels show their percent. Levels are sorted by size and numbered by rank. The named level keeps its name `early`. The hard line is unchanged by this command. The status line before it reads `next: level 1 at 180k`.
-- Step 3: after `hard 95%` the list ends `hard 95%` and the status line shows `· hard 950k`; the levels are now `level 1 40% = 400k, level 2 80% = 800k`. After `hard off` the list ends `hard off`, the levels stay, and the status line no longer shows `· hard ...`.
+- Step 1 (after step 0): `/sctest levels ...` answers a line like `ctx 34k/1000k (3%) · next: level 1 at 27% (270k) · hard 900k`, then `Levels: level 1 27% = 270k, ... level 14 90% = 900k`. A bare `/sctest` answers only the first line (one short line, no level list). `/sctest status all` adds every level, the hints fired and the job.
+- Step 2: `Levels: level 1 180k = 18%, early 40% = 400k, level 3 80% = 800k`. Percent levels show their tokens, token levels show their percent. Levels are sorted by size and numbered by rank. The named level keeps its name `early`. The hard line is unchanged by this command. The status line before it reads `next: level 1 at 180k`.
+- Step 3: after `hard 95%` the status line shows `· hard 950k`; the levels are now `level 1 40% = 400k, level 2 80% = 800k`. After `hard off` the levels stay, and the status line no longer shows `· hard ...`.
 - Step 4: the first line of the answer is `Could not read that. Use e.g. /selfcompact levels 40% 180k 80% [hard 90%|off]; a level is a number with k, m or %.` The old levels stay.
-- Step 5: the status tool text has these lines in this order: `Context: ... of ... tokens (N%).`, `Levels: ...`, `Hints fired: ...`, `Next level: ...`, `Hard limit: ...`, `Queued job: ...`. With the hard line off, the line reads `Hard limit: off.`
+- Step 5: with `detail true` the status tool text has these lines in this order: `Context: ... of ... tokens (N%).`, `Levels: ...`, `Hints fired: ...`, `Next level: ...`, `Hard limit: ...`, `Queued job: ...`. With the hard line off, the line reads `Hard limit: off.` Without `detail true` the tool answers two short lines (context and next level; hard limit), plus a queued-job line only when a job is queued.
 
 Fail: a missing line, a wrong token or percent conversion, levels not sorted, or a bad value changing the levels.
 

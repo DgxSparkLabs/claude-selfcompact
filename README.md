@@ -1,5 +1,7 @@
 # selfcompact: "Let the agent choose when to forget"
 
+[![Sanity check](https://github.com/DgxSparkLabs/claude-selfcompact/actions/workflows/sanity.yml/badge.svg)](https://github.com/DgxSparkLabs/claude-selfcompact/actions/workflows/sanity.yml)
+
 The idea came from IndyDevDan's video on a self-compacting agent: https://www.youtube.com/watch?v=3b0U4_02bAE
 
 A Claude Code mod. A mod is a plugin that hooks into the Claude Code session. It was tested on Claude Code 2.1.336. Older versions may not work. The agent watches its own context, decides when to compact, and writes a note to itself.
@@ -289,6 +291,10 @@ Files: `hooks/register.ts` is the module. `hooks/render.tsx` draws the meter. `h
 - The note is capped at 200,000 characters. Do not put secrets in it. It goes to the summarizer.
 - The log folder is a `selfcompact-log` folder inside the session's own scratch folder. If the session has no scratch folder, there is no log. Nothing else breaks.
 - With levels in percent, the mod needs the window size. If Claude Code does not report it, those levels are skipped.
+
+## Health check
+
+A GitHub Actions workflow (`.github/workflows/sanity.yml`) runs every day, on every push to `master`, and by hand. It installs the newest Claude Code, prints its version, then runs `claude plugin validate .`, `claude plugin test .`, and a check that the hint table in this README matches the code. It needs no API key. When a scheduled run fails, the workflow opens an issue titled "Sanity check failed" with the Claude Code version and the failing step (or adds a comment to the open one). It closes the issue when a later run passes. Look at the badge above, the Actions tab, or the Issues tab.
 
 ## Recorded on / Version
 

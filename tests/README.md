@@ -12,6 +12,14 @@ An agent can read a `TEST.md`, run the commands, and report a result. The tests 
 4. A test that sets its own levels leaves them in the copy's store. Run `tc_reset_levels` before the next test, or a leftover low hard line forces compactions in it.
 5. Do not type test commands into a session that does real work.
 
+## Automated checks
+
+Before the hand tests, `claude plugin test .` runs the unit and hook tests (no model needed). The same command runs every day in GitHub Actions (`.github/workflows/sanity.yml`) against the newest Claude Code, together with `claude plugin validate .` and a check that the README hint table matches the code. See "Health check" in the main README.
+
+## The short status output
+
+Since 0.7 the status is short by default. A bare `/sctest` (the test copy of `/selfcompact`) answers one line. The `selfcompact_status` tool answers two short lines, and a third only when a compaction is queued. The hand tests that read the full text (levels, hints fired, hard limit) ask for it: `/sctest status all`, or the tool with `detail true`.
+
 ## The tests, in the order to run them
 
 | Folder | What it proves | Time |

@@ -17,7 +17,7 @@ The default hard line is 90% of the window, far too high for a cheap test. Set a
 
 1. Read the context size:
    ```
-   tc_type "Call the selfcompact_status tool and reply with its text, nothing else."; tc_wait_idle
+   tc_type "Call the selfcompact_status tool with detail true and reply with its text, nothing else."; tc_wait_idle
    N0=$(tc_check results | grep -o 'Context: [0-9]*' | tail -1 | grep -o '[0-9]*$'); echo $N0
    ```
 2. Set one level and a low hard line:

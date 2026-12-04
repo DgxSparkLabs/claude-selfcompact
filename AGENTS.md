@@ -20,6 +20,8 @@ selfcompact is a Claude Code mod (a plugin with a hooks module that runs inside 
 | `hooks/levels.test.ts` | Unit tests of the pure logic. |
 | `hooks/hooks.test.ts` | Hook-level tests: the mod runs for real, the engine below it is stubbed. |
 | `hooks/levels-table.test.ts` | Keeps the shape of the README hint table. |
+| `.github/workflows/sanity.yml` | Daily health check and alert (see below). |
+| `tools/check-readme-table.sh` | Fails when the README hint table differs from the code. |
 | `tools/levels-table.ts` | Prints the README table of default levels and hint text (`bun tools/levels-table.ts`). |
 | `selfcompact.example.json` | Example of the user JSON config. |
 | `tests/` | Hand-test procedures for an agent with a shell, one folder each. Start at `tests/README.md`. |
@@ -76,7 +78,13 @@ Run all of these from the repo root and fix anything they report.
 4. Privacy scrub: search every tracked file for home-folder paths, email addresses, personal names and internal ids, for example `git grep -nE '/home/|/Users/|@[a-z0-9.-]+\.[a-z]{2,}'`. A match must be a public address you mean to show.
 5. Secrets: `gitleaks detect --no-banner`.
 6. Version: `plugin.json`, `marketplace.json`, the README "Recorded on / Version" line and the changelog comment at the top of `hooks/register.ts` all name the same version.
-7. If the default levels or hint text changed, print the table again (`bun tools/levels-table.ts`) and paste it into the README.
+7. If the default levels or hint text changed, print the table again (`bun tools/levels-table.ts`) and paste it into the README. `bash tools/check-readme-table.sh` (also run in CI) fails when they differ.
+
+## Daily health check (GitHub Actions)
+
+`.github/workflows/sanity.yml` runs daily, on push to `master` and by hand. It installs the newest Claude Code with the official installer (`curl -fsSL https://claude.ai/install.sh | bash`), prints `claude --version`, runs `claude plugin validate .`, `claude plugin test .` and `bash tools/check-readme-table.sh`. It needs no secrets. On a failed scheduled run, a second job opens or updates an issue titled "Sanity check failed" (Claude Code version, failing step, run link) with the built-in `GITHUB_TOKEN`, and closes it when a run passes. When the issue appears, reproduce locally with the same commands on the newest Claude Code, then fix the mod or the test. Keep the workflow free of secrets and of API calls to a model.
+
+Status output is short by default (see `README.md`). Hand tests that need the full text use `/sctest status all` or the status tool with `detail true`.
 
 ## Commits
 

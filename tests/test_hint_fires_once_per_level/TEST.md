@@ -16,7 +16,7 @@ Time: about 3 minutes. Cost: a few small haiku turns.
 
 1. Read the current context size:
    ```
-   tc_type "Call the selfcompact_status tool and reply with its text, nothing else."
+   tc_type "Call the selfcompact_status tool with detail true and reply with its text, nothing else."
    tc_wait_idle
    N0=$(tc_check results | grep -o 'Context: [0-9]*' | tail -1 | grep -o '[0-9]*$'); echo $N0
    ```
@@ -37,7 +37,7 @@ Time: about 3 minutes. Cost: a few small haiku turns.
    tc_check hints
    tc_events | grep hint
    tc_event hint.fired
-   tc_type "Call the selfcompact_status tool and reply with its text, nothing else."; tc_wait_idle
+   tc_type "Call the selfcompact_status tool with detail true and reply with its text, nothing else."; tc_wait_idle
    tc_check results | tail -1
    ```
 
