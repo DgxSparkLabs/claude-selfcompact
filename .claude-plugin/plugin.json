@@ -1,0 +1,9 @@
+{
+  "name": "selfcompact",
+  "version": "0.5.0",
+  "description": "The agent compacts itself with judgment: context hints at any mix of token or percent levels, a self_compact tool with a note to self and a choice of when (asap, idle, after_agents), and one wake-up turn afterwards.",
+  "types": "./types/index.d.ts",
+  "license": "MIT",
+  "author": { "name": "the selfcompact authors" },
+  "icon": "./.claude-plugin/icon.png"
+}
