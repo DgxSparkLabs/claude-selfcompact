@@ -1,5 +1,7 @@
 # selfcompact: "Let the agent choose when to forget"
 
+The idea came from IndyDevDan's video on a self-compacting agent: https://www.youtube.com/watch?v=3b0U4_02bAE
+
 A Claude Code mod. A mod is a plugin that hooks into the Claude Code session. It was tested on Claude Code 2.1.336. Older versions may not work. The agent watches its own context, decides when to compact, and writes a note to itself.
 
 The mod gives the agent context hints, a `self_compact` tool and a wake-up turn with its own note after the compaction.
@@ -43,12 +45,12 @@ Try it first in a scratch folder, so no real work is compacted.
 1. Clone the repository: `git clone https://github.com/DgxSparkLabs/claude-selfcompact`
 2. Go into it: `cd claude-selfcompact`
 3. Check the manifest: `claude plugin validate .`
-4. Run the unit tests: `claude plugin test .` (runs `hooks/levels.test.ts`; expect 18 pass, 0 fail)
+4. Run the unit tests: `claude plugin test .` (runs the unit and hook tests in `hooks/`; expect 0 fail)
 5. Go back out, make a scratch folder and go into it: `cd .. && D="$(mktemp -d)" && cd "$D"`
 6. Start Claude Code with the mod: `claude --plugin-dir <path to the clone>`
 7. Set low levels, so a hint comes early: `/selfcompact levels 1% 2% hard off`
 8. Ask the agent to read a few files, then to call `self_compact` with a short note.
-9. Type `/selfcompact` to see the context, the levels and the queued job.
+9. Type `/selfcompact` to see the context and the next level. `/selfcompact status all` lists every level.
 
 Steps 7 and 8 look like this. The agent runs a tool, sees the hint and says what it said:
 
@@ -62,7 +64,7 @@ Before and after one self-compaction. Left: the agent has queued `self_compact` 
 |---|---|
 | ![Before: self_compact was called and the compaction is queued](media/self-compact/before.svg) | ![After: the wake-up message holds the note and the agent continues](media/self-compact/after.svg) |
 
-- A meter above the prompt with text such as `ctx 3% · next 27%`. `/selfcompact` shows the longer form, `ctx 31k/1M (3%) · next: level 2 at 2% (20k)`.
+- A meter above the prompt with text such as `ctx 3% · next 27%`. `/selfcompact` shows `ctx 31k/1M (3%) · next: level 2 at 2% (20k)`.
 - After a tool result, the agent mentions a `[selfcompact hint: level 1]` line and says what a compaction would lose.
 - After `self_compact`, the tool answers `Compaction queued (when: asap)`. About 2 seconds after the turn ends, the conversation compacts.
 - The agent then gets one message that starts with `[selfcompact wake, cycle 1]`. It repeats the note and goes on.
@@ -91,18 +93,67 @@ The default is 14 levels and a hard line at 90%. A level is a percent of the con
 
 Level 14 (90%) and the hard line (90%) are the same point. At 90% the forced compaction takes over.
 
+### The hint text at each default level
+
+This is the exact text the agent gets at each default level (1M window, hard line 90%). It is built from the code's own constants by `tools/levels-table.ts`, so it cannot drift. Run `bun tools/levels-table.ts` to print it again after a change. You can replace the text of any level in the JSON config below.
+
+<details>
+<summary>All 14 levels with their hint text</summary>
+
+| Level | At | Band | Hint text sent (1M window, hard line 90%) |
+|---|---|---|---|
+| level 1 | 27% | soft | [selfcompact hint: level 1] Context 270k of 1000k (27%). There is still room. This is a hint, not a rule. Weigh it against your current work: name what you are doing now and what a compact now would lose (for example a test run in the middle, output you still need). Ask yourself: is a yes-or-no choice right here, or does the work decide the moment? To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). Otherwise carry on. |
+| level 2 | 34% | soft | [selfcompact hint: level 2] Context 340k of 1000k (34%). There is still room. This is a hint, not a rule. Weigh it against your current work: name what you are doing now and what a compact now would lose (for example a test run in the middle, output you still need). Ask yourself: is a yes-or-no choice right here, or does the work decide the moment? To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). Otherwise carry on. |
+| level 3 | 42% | firm | [selfcompact hint: level 3] Context 420k of 1000k (42%). I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 4 | 50% | firm | [selfcompact hint: level 4] Context 500k of 1000k (50%). I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 5 | 55% | firm | [selfcompact hint: level 5] Context 550k of 1000k (55%). I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 6 | 60% | firm | [selfcompact hint: level 6] Context 600k of 1000k (60%). I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 7 | 65% | firm | [selfcompact hint: level 7] Context 650k of 1000k (65%). I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 8 | 70% | urgent | [selfcompact hint: level 8] Context 700k of 1000k (70%). I strongly urge you to compact now. The forced-compaction line is 200k tokens away (at 900k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 9 | 78% | urgent | [selfcompact hint: level 9] Context 780k of 1000k (78%). I strongly urge you to compact now. The forced-compaction line is 120k tokens away (at 900k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 10 | 80% | urgent | [selfcompact hint: level 10] Context 800k of 1000k (80%). I strongly urge you to compact now. The forced-compaction line is 100k tokens away (at 900k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 11 | 82% | urgent | [selfcompact hint: level 11] Context 820k of 1000k (82%). I strongly urge you to compact now. The forced-compaction line is 80k tokens away (at 900k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 12 | 84% | urgent | [selfcompact hint: level 12] Context 840k of 1000k (84%). I strongly urge you to compact now. The forced-compaction line is 60k tokens away (at 900k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 13 | 86% | urgent | [selfcompact hint: level 13] Context 860k of 1000k (86%). I strongly urge you to compact now. The forced-compaction line is 40k tokens away (at 900k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 14 | 90% | urgent | [selfcompact hint: level 14] Context 900k of 1000k (90%). I strongly urge you to compact now. You are at the forced-compaction line: the mod compacts for you at the end of this turn with an automatic note. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+
+</details>
+
 The wording of a hint follows how full the context is, not the level number. Below 40% the hint is a light nudge. From 40% to 70% it is firm: compact soon. From 70% up it is a strong urge. The meter colour follows the same three bands. An older scheme stayed too soft until the context was already very full.
 
 At the hard line the agent first gets a stronger hint. If it has not called `self_compact` by the end of the turn, the mod queues a compaction with an automatic note.
 
+## JSON config
+
+One small JSON file sets the levels, the hint text per level and the hard stop. Copy [selfcompact.example.json](selfcompact.example.json) to `selfcompact.json` in your Claude config folder (normally `~/.claude/selfcompact.json`, or the folder named by `CLAUDE_CONFIG_DIR`) and edit it by hand.
+
+```json
+{
+  "levels": [
+    "40%",
+    { "at": "180k", "name": "early", "text": "The context is getting large. If you are at a natural pause, compact now with a short note." },
+    "70%",
+    { "at": "85%", "text": "Compact now. Write the note first: goal, what is done, the next step." }
+  ],
+  "hard": "92%"
+}
+```
+
+- `levels`: a list. Each entry is a string (`"180k"`, `"60%"`, `"1m"`) or an object with `at`, and optionally `name` and `text`. Any number of levels, in tokens or percent.
+- `text`: what the agent is told at that level, after the line that gives the context size. Leave it out and the default text for that band is used (see the table above).
+- `hard`: `"90%"`, `"800k"`, or `"off"` for no forced compaction. Leave it out for the default.
+- Order of precedence: the levels you set with `/selfcompact levels` in one session, then this file, then the `levels`/`hard`/`hints` fields in the plugin settings, then the built-in defaults.
+- The file is read again within about 10 seconds of a change.
+- A file that does not parse, or that has a bad level, is ignored as a whole. The mod says so in one line in a toast and at the top of `/selfcompact` and `selfcompact_status`, and the other settings apply. A missing file is not an error.
+
 ## Commands and tools
 
-- `/selfcompact` shows context use, the levels, the next level and the queued job.
+- `/selfcompact` shows context use, the next level and the hard limit in one line. `/selfcompact status all` also lists every level and the hints that fired.
 - `/selfcompact now <note>` queues a compaction by hand.
 - `/selfcompact levels 40% 180k 80%` sets any number of levels, in tokens (`180k`, `1m`) or percent. Add `early=40%` to name a level.
 - `/selfcompact levels 40% 80% hard 95%` also sets the hard line. `hard off` removes it. A session keeps its own levels. A change in one session never touches another. Default levels for new sessions come from the `levels`, `hard` and `hints` fields in the plugin settings.
 - `self_compact` is the tool for the agent. Inputs: `note` (up to 200,000 characters, no secrets) and `when`.
-- `selfcompact_status` is a read-only tool. The agent uses it to check its own alerts.
+- `selfcompact_status` is a read-only tool. The agent uses it to check its own context. It answers in two short lines. With `{ "detail": true }` it lists every level and every hint that fired.
 
 `when` has three values:
 
@@ -118,16 +169,14 @@ The recording shows `/selfcompact levels` with no arguments, which lists the lev
 |---|---|
 | ![Before: the session just started](media/status/before.svg) | ![After: the agent shows the status as a list](media/status/after.svg) |
 
-A real answer of `selfcompact_status` with the default levels:
+A real answer of `selfcompact_status` with the default levels is now two short lines (a third line shows only when a compaction is queued):
 
 ```
-Context: 194217 of 1000000 tokens (19%).
-Levels: level 1 27% = 270000 tokens; level 2 34% = 340000 tokens; level 3 42% = 420000 tokens; level 4 50% = 500000 tokens; level 5 55% = 550000 tokens; level 6 60% = 600000 tokens; level 7 65% = 650000 tokens; level 8 70% = 700000 tokens; level 9 78% = 780000 tokens; level 10 80% = 800000 tokens; level 11 82% = 820000 tokens; level 12 84% = 840000 tokens; level 13 86% = 860000 tokens; level 14 90% = 900000 tokens.
-Hints fired: none yet.
-Next level: level 1 at 27% = 270000 tokens.
-Hard limit: 90% = 900000 tokens; past it a compaction is forced.
-Queued job: none.
+Context: 194k of 1000k tokens (19%). Next level: 27% = 270k.
+Hard limit: 90% = 900k.
 ```
+
+The older recordings above show the long form from versions before 0.7.
 
 ## Tested
 
@@ -229,7 +278,7 @@ The key idea: the engine only counts tokens. The agent knows what it is doing. S
 - Calls [`$.state.get`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-state-get) and [`$.state.set`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-state-set) keep the queued job and the crossed levels for the session. The levels you set with `/selfcompact` live in `$.state` too, so they stay with that session. Default levels come from the `levels`, `hard` and `hints` fields in `plugin.json`.
 - Calls [`$.session.append`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-session-append) and [`$.fs.write`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-fs-write): add the named note row, and write one small log file per event. The log never holds the note text.
 
-Files: `hooks/register.ts` is the module. `hooks/render.tsx` draws the meter. `hooks/levels.test.ts` tests the level logic. Run it with `claude plugin test .`.
+Files: `hooks/register.ts` is the module. `hooks/render.tsx` draws the meter. `hooks/levels.ts` holds the level logic and hint text (no imports). `hooks/levels.test.ts` and `hooks/hooks.test.ts` are the tests. Run them with `claude plugin test .`. For contributors: see [AGENTS.md](AGENTS.md).
 
 ## Limits
 
@@ -243,7 +292,7 @@ Files: `hooks/register.ts` is the module. `hooks/render.tsx` draws the meter. `h
 
 ## Recorded on / Version
 
-Version 0.6.1. The recordings and test bench runs predate 0.6. They do not show the 0.6 features: the `turn.step` hints, the meter, the bands and per-session levels. Tested on Claude Code 2.1.336. A scripted test bench ran the earlier versions in real terminal sessions with a small model. Scenarios: messages typed during a compaction, a mod reload during a compaction, three compactions in an hour, a busy session, background subagents.
+Version 0.7.0. The recordings and test bench runs predate 0.6. They do not show the 0.6 features: the `turn.step` hints, the meter, the bands and per-session levels. Tested on Claude Code 2.1.336. A scripted test bench ran the earlier versions in real terminal sessions with a small model. Scenarios: messages typed during a compaction, a mod reload during a compaction, three compactions in an hour, a busy session, background subagents.
 
 ## License
 
