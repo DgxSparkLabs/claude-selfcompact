@@ -3,26 +3,15 @@ import type { Register } from 'claude-code'
 import { registerMeter } from './render'
 import { parseFileCfg, resolveFiles, MAX_BYTES } from './config'
 import type { FileCfg, Loaded, Resolved } from './config'
-import { DEFAULT_LEVELS, DEFAULT_HARD, parseAt, atTokens, wordsFor, bandForPct, resolveLevels, fmt, softText, firmText, urgentText, hintText } from './levels'
+import { DEFAULT_LEVELS, DEFAULT_HARD, parseAt, atTokens, bandForPct, resolveLevels, fmt, softText, firmText, urgentText, hintText } from './levels'
 import type { LevelIn, RLevel } from './levels'
 export { parseFileCfg }
 export type { FileCfg }
-export { DEFAULT_LEVELS, DEFAULT_HARD, parseAt, atTokens, wordsFor, bandForPct, resolveLevels, softText, firmText, urgentText, hintText }
+export { DEFAULT_LEVELS, DEFAULT_HARD, parseAt, atTokens, bandForPct, resolveLevels, softText, firmText, urgentText, hintText }
 export type { LevelIn, RLevel }
 import type { Job, Meta } from '../types'
 
-// selfcompact changelog.
-// 0.8.1: the plugin settings (levels, hard, hints) in the /config menu apply live (config.set drops the cache); status all says when a menu setting is overridden.
-// 0.8.0: config scopes (user, project, project-local, session) with per-model (glob) and per-effort blocks; last good copy of a file kept on a bad edit; unknown keys reported; caps of 20 levels and 1% spacing; `"levels": []` means no hints; (session override) in the line and /selfcompact levels reset; a toast at session start when a project or local file is in use.
-// 0.7.3: one line only: the row above the prompt; $.ui.status is no longer set (it showed the same text twice).
-// 0.7.2: the meter row above the prompt and $.ui.status show a descriptive line that names selfcompact (context tokens/window, percent, next hint with tokens, forced-compact line, queued), set at every point the meter is written; the JSON file is re-read when it changes (no restart); a project file .claude/selfcompact.json overrides the user file.
-// 0.7.1: the default ladder is scaled down to 10 levels (25% to 58%) with the hard line at 60%; bands are soft below 27%, firm 27-47%, urgent from 47%; the hint text is unchanged.
-// 0.7.0: the context meter is refreshed after a compaction you start by hand (/compact) or the engine starts, and after a queue or a drop; /selfcompact and selfcompact_status print two short lines by default (full detail on request); an optional JSON file (selfcompact.json in the Claude config folder) sets the levels, the hint text per level and the hard stop.
-// 0.6.1: hint bands follow absolute context fill (soft below 40%, firm 40-70%, urgent from 70%) instead of level rank; the meter is refreshed right after a compaction and at session start.
-// 0.6: a session keeps its own levels in $.state (userConfig fields levels/hard/hints give the defaults); hints also fire at every main-agent model request (turn.step); a live meter above the prompt; the note is also a named transcript row (selfcompact.note); the log dir comes from the session scratchpad; the wake text says how long the compaction took.
-// 0.5: hint levels are `at` strings ("180k", "180000", "60%"), any count, any mix, resolved against the context window at each check.
-// 0.4: the agent chooses when to compact (asap | idle | after_agents); asap runs 2 s after the main agent's turn ends.
-// 0.3: first public design.
+// The hooks module of selfcompact: hints at set context levels, the self_compact tool (compaction after the turn, then a wake-up with the agent's own note), the /selfcompact command, config files, and the meter row above the prompt.
 // Rules: no hook on prompt.submit (a person's message is never held); a compaction starts from one of three triggers: asap (2 s after the main agent's turn.complete), idle (a session.state idle event), after_agents (turn end with no agent running); one try per event, no polling loop; job phase lives in $.state so a
 // reload loses nothing; one wake per cycle; max 3 cycles per hour;
 // the log is one file per event and never holds the note text.
@@ -93,10 +82,8 @@ export function nextText(rs: RLevel[], tokens: number): string {
   return n ? `next: ${n.name} at ${n.at.endsWith('%') ? `${n.at} (${fmt(n.tokens)})` : n.at}` : 'past all hints'
 }
 
-// ---- v0.6 pure helpers (unit-tested) ----
+// ---- pure helpers (unit-tested) ----
 export type Tone = 'dim' | 'warn' | 'urgent'
-// Index of the first level in the firm third (wordsFor third >= 1); n levels. -1 = no levels.
-export function firmFrom(n: number): number { if (n <= 0) return -1; if (n === 1) return 0; for (let i = 0; i < n; i++) if (Math.floor((i * 3) / n) >= 1) return i; return n - 1 }
 export function meterView(rs: RLevel[], tokens: number, window: number, queued: boolean, hard: string | null = null, override = false): { text: string; tone: Tone } {
   const pct = window ? Math.round((tokens * 100) / window) : 0
   // tone by absolute fill, matching the hint bands (soft/firm/urgent -> dim/warn/urgent); no levels keeps it dim
@@ -265,7 +252,7 @@ const LEASE_MS = 60_000   // a 'compacting' job younger than this is another cal
 function later($: any, ms: number, fn: () => unknown) { $.clock.after(ms, () => { Promise.resolve().then(fn).catch(() => undefined) }) }
 let logN = 0
 
-// v0.6: the log dir comes from the session scratchpad ($.session.info().scratchpadDir), not a hard-coded path; no scratchpad = no log.
+// The log dir comes from the session scratchpad ($.session.info().scratchpadDir), not a hard-coded path; no scratchpad = no log.
 let logDir: string | null = null
 async function getLogDir($: any): Promise<string | null> {
   if (logDir) return logDir
@@ -301,7 +288,7 @@ async function wake($: any, job: Job, secs?: number, tokensAfter?: number) {
   queuedMirror = false; await setHints($, [], 0)
   await ev($, 'wake.submit', { cycle: job.cycle })
   try { $.ui.toast(`selfcompact: compacted${secs !== undefined ? ' in ' + Math.round(secs) + ' s' : ''}; continuing from the note`, { timeoutMs: 6000 }) } catch { /* toast only */ }
-  // v0.6: the note is also a named transcript row, so it survives a resume and the model can read it; the wake turn still repeats it.
+  // The note is also a named transcript row, so it survives a resume and the model can read it; the wake turn still repeats it.
   try { await $.session.append({ message: { type: 'user', name: 'selfcompact.note', content: [{ type: 'text', text: `[selfcompact note, cycle ${job.cycle}] ${job.note}` }], data: { cycle: job.cycle } } }); await ev($, 'note.row', { cycle: job.cycle }) } catch (err) { await ev($, 'note.row.fail', { msg: String((err as any)?.message ?? err).slice(0, 120) }) }
   // the job (with the note) stays in state until the wake submit resolved; one retry; a failure is logged and the note stays in the named row above
   let ok = await tell($, wakeText(job.cycle, job.note, secs))
@@ -531,7 +518,7 @@ export const register: Register = on => {
     } catch (err) { return { result: 'selfcompact_status failed: ' + String((err as any)?.message ?? err).slice(0, 120) } as any }
   }).catch(() => ({ result: 'selfcompact_status failed inside the mod.' } as any))
 
-  // Path 1 (v0.5): after a main-agent tool result, the hint rides on the result's context.
+  // Path 1: after a main-agent tool result, the hint rides on the result's context.
   on('tool.run', async ($, e, next) => {
     const r: any = await next(e)
     try {
@@ -542,7 +529,7 @@ export const register: Register = on => {
     return r
   }).catch(($, e, next) => next(e))
 
-  // Path 2 (v0.6): every MAIN-agent model request. Covers a stretch without a tool call. The hint is one named user row, appended before the request goes out; a subagent's request never consumes a level.
+  // Path 2: every MAIN-agent model request. Covers a stretch without a tool call. The hint is one named user row, appended before the request goes out; a subagent's request never consumes a level.
   on('turn.step', async function* ($, e, next) {
     try {
       if ((e as any).agentId === undefined) {
@@ -571,7 +558,7 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   // Idle trigger (when idle, and the second path for the others).
-  // (v0.3 comment:) Idle is the only compaction trigger. later($, 0): never compact inline in the hook.
+  // later($, 0): never compact inline in the hook.
   on('session.state', async ($, e, next) => {
     const r = await next(e)
     if ((e as any).status === 'idle') later($, 0, () => onIdle($))
@@ -617,17 +604,18 @@ export const register: Register = on => {
       if (!p || (!p.levels.length && p.hard === undefined)) err += 'Could not read that. Use e.g. /selfcompact levels 40% 180k 80% [hard 90%|off], /selfcompact levels off, /selfcompact levels default; a level is a number with k, m or %.\n'
       else {
         const old = await getCfg($)
-        await putLevels($, { levels: p.levels.length ? p.levels : old.levels, hard: p.hard === undefined ? old.hard : p.hard })   // THIS session only (v0.5 wrote the plugin-wide store)
+        await putLevels($, { levels: p.levels.length ? p.levels : old.levels, hard: p.hard === undefined ? old.hard : p.hard })   // this session only
         await setHints($, [], (await getHints($)).last)
       }
     }
+    await refreshMeter($)   // the row above the prompt follows a changed level list at once
     const { context } = await $.session.usage()
     const meta = await getMeta($)
     const c = await getCfg($), rs = resolveLevels(c.levels, context.window)
     const list = rs.map(l => `${l.name} ${l.at.endsWith('%') ? `${l.at} = ${fmt(l.tokens)}` : `${fmt(l.tokens)} = ${l.pct}%`}`).join(', ')
     if (c.off) return { text: `${err}selfcompact: hints off for this session; context ${fmt(context.tokens ?? 0)}/${fmt(context.window)}; cycles: ${meta.cycle}` }
     const job = await getJob($)
-    if (full) return { text: `${err}${statusReport({ tokens: context.tokens ?? 0, window: context.window, levels: rs, fired: (await getHints($)).fired ?? [], hard: c.hard, job: job ? { cycle: job.cycle, phase: job.phase, when: job.when } : null, now: Date.now() })}\nLevels: ${list}; cycles: ${meta.cycle}\n${settingsLines(c, rs, context.window).join('\n')}` }
+    if (full) return { text: `${err}${statusReport({ tokens: context.tokens ?? 0, window: context.window, levels: rs, fired: (await getHints($)).fired ?? [], hard: c.hard, job: job ? { cycle: job.cycle, phase: job.phase, when: job.when } : null, now: Date.now() })}\nCycles: ${meta.cycle}\n${settingsLines(c, rs, context.window).join('\n')}` }
     return { text: `${err}${status(rs, context.tokens ?? 0, context.window, c.hard)}` + (args[0] === 'levels' ? `\nLevels: ${list}` : '') }
   }).catch(() => ({ text: 'selfcompact: the command failed inside the mod' } as any))
 }

@@ -4,7 +4,7 @@
 
 The idea came from IndyDevDan's video on a self-compacting agent: https://www.youtube.com/watch?v=3b0U4_02bAE
 
-A Claude Code mod. A mod is a plugin that hooks into the Claude Code session. It was tested on Claude Code 2.1.336. Older versions may not work. The agent watches its own context, decides when to compact, and writes a note to itself.
+A Claude Code mod. A mod is a plugin that hooks into the Claude Code session. It was tested on Claude Code 2.1.336. The agent watches its own context, decides when to compact, and writes a note to itself.
 
 The mod gives the agent context hints, a `self_compact` tool and a wake-up turn with its own note after the compaction.
 
@@ -56,7 +56,13 @@ Try it first in a scratch folder, so no real work is compacted.
 
 Steps 7 and 8 look like this. The agent runs a tool, sees the hint and says what it said:
 
-![A tool result carries a hint, and the agent reports it](media/hint/recording.svg)
+![The agent reads three files, gets two hints and says what it will do](media/hint/recording.svg)
+
+The levels were set to `36k 40k` so a hint comes early.
+
+| Before the hints | After the hints |
+|---|---|
+| ![Before: the levels are set and the row above the prompt shows the next hint](media/hint/before.svg) | ![After: the agent quotes both hints and decides not to compact](media/hint/after.svg) |
 
 ## What you will see
 
@@ -113,21 +119,26 @@ This is the exact text the agent gets at each default level (1M window, hard lin
 
 </details>
 
-The wording of a hint follows how full the context is, not the level number. Below 27% the hint is a light nudge. From 27% to 47% it is firm: compact soon. From 47% up it is a strong urge. The meter colour follows the same three bands. An older scheme stayed too soft until the context was already very full.
+The wording of a hint follows how full the context is, not the level number. Below 27% the hint is a light nudge. From 27% to 47% it is firm: compact soon. From 47% up it is a strong urge. The meter colour follows the same three bands.
+
+![The default ladder: 10 levels from 25% to 58% and the hard line at 60%, coloured by band](media/levels/ladder.svg)
 
 At the hard line the agent first gets a stronger hint. If it has not called `self_compact` by the end of the turn, the mod queues a compaction with an automatic note.
 
 ## JSON config
 
-One small JSON file sets the levels, the hint text per level and the hard stop. Copy [selfcompact.example.json](selfcompact.example.json) to `selfcompact.json` in your Claude config folder (normally `~/.claude/selfcompact.json`, or the folder named by `CLAUDE_CONFIG_DIR`) and edit it by hand. A file with the same shape at `.claude/selfcompact.json` in a project applies to that project only.
+One small JSON file sets the levels, the hint text per level and the hard stop. Copy [selfcompact.example.json](selfcompact.example.json) to `selfcompact.json` in your Claude config folder (normally `~/.claude/selfcompact.json`, or the folder named by `CLAUDE_CONFIG_DIR`) and edit it by hand.
+
+![An example settings file: levels, hint text, the hard line, and blocks per model and per effort](media/settings/settings.svg)
+ A file with the same shape at `.claude/selfcompact.json` in a project applies to that project only.
 
 ```json
 {
   "levels": [
     "40%",
-    { "at": "180k", "name": "early", "text": "The context is getting large. If you are at a natural pause, compact now with a short note." },
+    { "at": "180k", "name": "early", "text": "Compact soon, at a natural pause." },
     "70%",
-    { "at": "85%", "text": "Compact now. Write the note first: goal, what is done, the next step." }
+    { "at": "85%", "text": "Compact now. Write the note first." }
   ],
   "hard": "92%"
 }
@@ -185,42 +196,28 @@ A project file (`.claude/selfcompact.json`) can set hint `text`, which is sent t
 - `idle`: only when the whole session is idle. Pick it while a person is talking to the agent.
 - `after_agents`: wait until no background agent runs. Pick it when an agent result must be in the summary.
 
-The recording shows `/selfcompact levels` with no arguments, which lists the levels, and the agent calling `selfcompact_status`:
+The recording shows `/selfcompact` (one line), the agent calling `selfcompact_status`, and `/selfcompact status all` after a project file was added (the files apply live):
 
 ![The levels listing and the answer of selfcompact_status](media/status/recording.svg)
 
 | Before | After |
 |---|---|
-| ![Before: the session just started](media/status/before.svg) | ![After: the agent shows the status as a list](media/status/after.svg) |
+| ![Before: the one-line answer of /selfcompact](media/status/before.svg) | ![After: the status tool in two lines, then the full status with its settings and their sources](media/status/after.svg) |
 
-A real answer of `selfcompact_status` with the default levels is now two short lines (a third line shows only when a compaction is queued):
+A real answer of `selfcompact_status` with the default levels is two short lines (a third line shows only when a compaction is queued):
 
 ```
 Context: 194k of 1000k tokens (19%). Next level: 25% = 250k.
 Hard limit: 60% = 600k.
 ```
 
-The older recordings above show the long form from versions before 0.7.
-
 ## Tested
 
-A scripted test bench drove real terminal sessions with a small model (Haiku). These are the original recordings of four passing tests. B12 is sped up 2 times and T6 is sped up 3 times. The text at the bottom of a frame says what happens. They ran on Claude Code 2.1.333 with an earlier build of the mod (0.2 to 0.3), not on this exact version.
+Unit and hook tests run with `claude plugin test .`. Hand tests drive real terminal sessions with a small model: see [tests/README.md](tests/README.md).
 
-**B5: two messages typed during a compaction.** Nothing typed while the conversation compacts is lost. Both messages wait, run in order after the compaction, and get answers.
+**Two messages typed during a compaction.** Nothing typed while the conversation compacts is lost. Both messages wait, run in order after the compaction, and get answers. The recording is from the hand test `test_messages_during_compaction_kept`.
 
-![B5 test recording](media/tests/b5-two-messages.gif)
-
-**B4: the add-on file changes during a compaction.** A reload of the mod in the middle of a compaction loses nothing. The agent still wakes once, with its note.
-
-![B4 test recording](media/tests/b4-addon-changed.gif)
-
-**B12: four compactions in an hour.** Three compactions run, each with its own wake-up. The fourth is refused with a clear message. The limit is three an hour.
-
-![B12 test recording](media/tests/b12-four-compactions.gif)
-
-**T6: a stream of messages, then a compaction.** A message arrives every 20 seconds, so there is no idle moment. The compaction waits. After 3 minutes the agent gets a notice that the note is saved. When the messages stop, the compaction runs and the agent wakes once.
-
-![T6 test recording, 5 minutes sped up 3 times](media/tests/t6-message-stream.gif)
+![Two messages typed during a compaction are both answered](media/tests/b5-two-messages.svg)
 
 ## Behind the scenes
 
@@ -318,9 +315,9 @@ Files: `hooks/register.ts` is the module. `hooks/render.tsx` draws the meter. `h
 
 A GitHub Actions workflow (`.github/workflows/sanity.yml`) runs every day, on every push to `master`, and by hand. It installs the newest Claude Code, prints its version, then runs `claude plugin validate .`, `claude plugin test .`, and a check that the hint table in this README matches the code. It needs no API key. When a scheduled run fails, the workflow opens an issue titled "Sanity check failed" with the Claude Code version and the failing step (or adds a comment to the open one). It closes the issue when a later run passes. Look at the badge above, the Actions tab, or the Issues tab.
 
-## Recorded on / Version
+## Version
 
-Version 0.8.1. The recordings and test bench runs predate 0.6. They do not show the 0.6 features: the `turn.step` hints, the meter, the bands and per-session levels. Tested on Claude Code 2.1.336. A scripted test bench ran the earlier versions in real terminal sessions with a small model. Scenarios: messages typed during a compaction, a mod reload during a compaction, three compactions in an hour, a busy session, background subagents.
+Version 0.8.1. Tested on Claude Code 2.1.336. The recordings in this README are real sessions on that version with a small model.
 
 ## License
 

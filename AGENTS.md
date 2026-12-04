@@ -26,7 +26,7 @@ selfcompact is a Claude Code mod (a plugin with a hooks module that runs inside 
 | `tools/levels-table.ts` | Prints the README table of default levels and hint text (`bun tools/levels-table.ts`). |
 | `selfcompact.example.json` | Example of the JSON config (user file `selfcompact.json` in the Claude config folder, or `.claude/selfcompact.json` in a project). |
 | `tests/` | Hand-test procedures for an agent with a shell, one folder each. Start at `tests/README.md`. |
-| `media/` | Recordings, before/after stills and test GIFs used in the README. |
+| `media/` | Recordings and before/after stills used in the README, as SVG. |
 | `types/index.d.ts` | Types for the stored job, meta and hint state. |
 
 ## Develop and hot-reload
@@ -51,15 +51,24 @@ Run all automated tests: `claude plugin test .` They run in under a few seconds 
 
 - `hooks/levels.test.ts` tests pure functions imported from `hooks/register.ts`.
 - `hooks/hooks.test.ts` uses the testing kit (`claude-code/testing`). `on('event', ...)` stands for the engine below the mod, `mock.clock(on)` holds timers until `clock.advance(ms)`, and the meter is read by mounting the `BesidePrompt` component. Copy a test there when you add a hook test.
-- A fix adds a test that fails on the old code. Prove it: run the new test against the old `register.ts` in a temporary copy of the folder.
+- A fix adds a test that fails without the fix. Prove it: run the new test against the unfixed `register.ts` in a temporary copy of the folder.
 
 Hand tests (real session, real model, `tmux`): see `tests/README.md`. Run `tests/test_setup_isolated` first. It builds a renamed copy of the mod so a test never touches real sessions. These tests cost a little and can be flaky. Run a failing one twice.
 
-## The pictures and clips in media/
+## The pictures in media/
 
-- `media/*/recording.svg`, `before.svg`, `after.svg` are terminal captures of a real Claude Code session (a small model, low levels so a hint comes early). They were made with `console2svg`, a command-line tool that turns a terminal session or an asciicast into an animated SVG. To redo one: run the session in `tmux` or record an asciicast, then use `console2svg tmux`, `console2svg cast` or `console2svg capture` (see `console2svg --help`), and save the SVG to `media/<topic>/`. Keep the frame size near 940 px wide so the README layout holds.
-- `media/tests/*.gif` are screen recordings of passing hand tests, made from the scripted test bench (a `tmux` session driven by shell scripts). To redo one: run the test in `tests/`, record the terminal, speed it up (2x to 3x) and add a caption line at the bottom that says what happens.
-- Redo media only when the behaviour on screen changed. Recordings of older versions are labelled as such in the README.
+All pictures are SVG, made with `console2svg` (a command-line tool that turns terminal output into SVG; see `console2svg --help`).
+
+- `media/hint`, `media/self-compact` and `media/status` hold `before.svg`, `after.svg` and an animated `recording.svg` of a real Claude Code session with a small model. How to redo one:
+  1. Build the isolated copy (`tests/test_setup_isolated/setup.sh`) and start a session in `tmux` with the copy (use a fresh scratch project, never a session that does real work). Make the terminal 112 columns by 30 rows.
+  2. Drive it with the hand-test helpers (`tc_type`, `tc_wait_idle`). Every 0.5 s save `tmux capture-pane -e -p` (with colours) to a numbered file with its time.
+  3. The copy has other names (`/sctest`, `selfcompact-test`). Replace them in the saved text with the real names. Replace the scratch path with `~/demo`. Drop any line that shows account or usage information. Check the result for private text before you keep it.
+  4. Write the frames as an asciicast v2 file (a JSON header line, then `[seconds, "o", "<clear screen + frame>"]` lines). Render a still with `console2svg cast file.cast -o out.svg` (a one-frame cast) and the recording with `console2svg cast file.cast -v -o out.svg`.
+  5. Open every picture and look at it before you commit it.
+- `media/levels/ladder.svg` is drawn from the constants in `hooks/levels.ts` (default levels, hard line, band limits): a one-frame cast with coloured bars. Redo it when they change.
+- `media/settings/settings.svg` is `selfcompact.example.json` with colours, as a one-frame cast. Redo it when the example changes.
+- `media/tests/` holds a recording of a hand test, made the same way.
+- Redo a picture when the behaviour on screen changes.
 
 ## Writing and style
 
@@ -73,12 +82,12 @@ Hand tests (real session, real model, `tmux`): see `tests/README.md`. Run `tests
 
 Run all of these from the repo root and fix anything they report.
 
-1. `claude plugin validate .` checks both manifests and type-checks the hooks module and tests. Four type warnings in `hooks/register.ts` are known and old (`Hints | null`, `Meta | null`, `setTimeout`, `registerMeter(on)` argument count). Do not add new ones. The "no author" warning is known.
+1. `claude plugin validate .` checks both manifests and type-checks the hooks module and tests. Four type warnings in `hooks/register.ts` are known (`Hints | null`, `Meta | null`, `setTimeout`, `registerMeter(on)` argument count). Do not add new ones. The "no author" warning is known.
 2. `tsc -p .` if you have TypeScript installed (the root `tsconfig.json` extends the one Claude Code writes under `.claude-plugin/types/`).
 3. `claude plugin test .` must show 0 fail.
 4. Privacy scrub: search every tracked file for home-folder paths, email addresses, personal names and internal ids, for example `git grep -nE '/home/|/Users/|@[a-z0-9.-]+\.[a-z]{2,}'`. A match must be a public address you mean to show.
 5. Secrets: `gitleaks detect --no-banner`.
-6. Version: `plugin.json`, `marketplace.json`, the README "Recorded on / Version" line and the changelog comment at the top of `hooks/register.ts` all name the same version.
+6. Version: `plugin.json`, `marketplace.json`, and the README "Version" section all name the same version.
 7. If the default levels or hint text changed, print the table again (`bun tools/levels-table.ts`) and paste it into the README. `bash tools/check-readme-table.sh` (also run in CI) fails when they differ.
 
 ## Daily health check (GitHub Actions)

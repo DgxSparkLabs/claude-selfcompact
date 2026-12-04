@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { DEFAULT_LEVELS, DEFAULT_HARD, wordsFor, shouldForce, FORCED_NOTE, statusReport, parseAt, atTokens, resolveLevels, crossing, parseLevelArgs, nextText, firmFrom, meterView, wakeText, evalHints, resolveCfg, softText, firmText, urgentText, hintText, parseFileCfg, statusShort, sessionOverride } from './register'
+import { DEFAULT_LEVELS, DEFAULT_HARD, shouldForce, FORCED_NOTE, statusReport, parseAt, atTokens, resolveLevels, crossing, parseLevelArgs, nextText, meterView, wakeText, evalHints, resolveCfg, softText, firmText, urgentText, hintText, parseFileCfg, statusShort, sessionOverride } from './register'
 import { globMatch, resolveFiles, MAX_LEVELS } from './config'
 import type { Loaded } from './config'
 
@@ -14,12 +14,11 @@ test('atTokens resolves percent against the window', async () => {
   expect(atTokens('180k', W)).toBe(180_000); expect(atTokens('180000', W)).toBe(180_000); expect(atTokens('1.5m', W)).toBe(1_500_000)
   expect(Number.isNaN(atTokens('60%', 0))).toBe(true)
 })
-test('resolveLevels: mixed, sorted ascending, ranked names and words', async () => {
+test('resolveLevels: mixed, sorted ascending, ranked names', async () => {
   const r = resolveLevels([{ at: '80%' }, { at: '40%' }, { at: '180k' }], W)
   expect(r.map(x => x.at)).toEqual(['180k', '40%', '80%'])
   expect(r.map(x => x.name)).toEqual(['level 1', 'level 2', 'level 3'])
   expect(r.map(x => x.pct)).toEqual([18, 40, 80])
-  expect(r[0]!.words).toContain('still room'); expect(r[1]!.words).toContain('soon is likely better'); expect(r[2]!.words).toContain('compact now unless')
 })
 test('resolveLevels: window change re-sorts; named kept; unknown window drops percents', async () => {
   const lv = [{ name: 'early', at: '40%' }, { at: '180k' }]
@@ -27,7 +26,6 @@ test('resolveLevels: window change re-sorts; named kept; unknown window drops pe
   expect(resolveLevels(lv, 200_000).map(x => x.at)).toEqual(['40%', '180k'])
   expect(resolveLevels(lv, 200_000)[0]!.name).toBe('early')
   expect(resolveLevels(lv, 0).map(x => x.at)).toEqual(['180k'])
-  expect(resolveLevels([{ at: '50%' }], W)[0]!.words).toContain('soon is likely better')   // one level: middle words
   expect(resolveLevels([], W)).toEqual([])
 })
 test('crossing: highest uncrossed fires once, marks lower ones', async () => {
@@ -58,13 +56,6 @@ test('defaults: the 10 levels and hard 60%', async () => {
   const r = resolveLevels(DEFAULT_LEVELS.map(at => ({ at })), W)
   expect(r.length).toBe(10); expect(r[9]!.name).toBe('level 10'); expect(r[0]!.tokens).toBe(250_000)
 })
-test('words rise in thirds across 14 levels', async () => {
-  const w = Array.from({ length: 14 }, (_, i) => wordsFor(i, 14))
-  expect(new Set(w).size).toBe(3)
-  expect(w[0]).toContain('still room'); expect(w[4]).toContain('still room')
-  expect(w[5]).toContain('soon is likely better'); expect(w[9]).toContain('soon is likely better')
-  expect(w[10]).toContain('compact now'); expect(w[13]).toContain('compact now')
-})
 test('shouldForce: past hard, no job, not yet forced; off/unknown never', async () => {
   expect(shouldForce(900_000, 900_000, false, false)).toBe(true)
   expect(shouldForce(899_999, 900_000, false, false)).toBe(false)
@@ -86,9 +77,6 @@ test('statusReport lists tokens, levels, fired, next, hard, job', async () => {
   expect(none).toContain('Hints fired: none yet.'); expect(none).toContain('Next level: none'); expect(none).toContain('Hard limit: off.'); expect(none).toContain('Queued job: none.')
 })
 
-test('firmFrom: first level of the firm third', async () => {
-  expect(firmFrom(0)).toBe(-1); expect(firmFrom(1)).toBe(0); expect(firmFrom(3)).toBe(1); expect(firmFrom(14)).toBe(5); expect(firmFrom(2)).toBe(1)
-})
 test('meterView: text, next level, tone dim -> warn -> urgent by absolute fill, queued, no levels', async () => {
   const rs = resolveLevels(DEFAULT_LEVELS.map(at => ({ at })), W)
   expect(meterView(rs, 260_000, W, false)).toEqual({ text: 'selfcompact · context 260k/1000k (26%) · next hint: level 2 at 32% (320k)', tone: 'dim' })   // 26% < 27% = dim

@@ -1,6 +1,6 @@
 # Design: config scopes, models and effort
 
-Status: built in 0.8.0, menu settings in 0.8.1 (`hooks/config.ts`, `hooks/register.ts`). This page records the rules and the decisions behind them.
+This page records the rules for config scopes, model and effort blocks, and the decisions behind them. The code is in `hooks/config.ts` and `hooks/register.ts`.
 
 ## Goals
 
@@ -32,7 +32,7 @@ Strongest first:
 | Local | `<project>/.claude/selfcompact.local.json` | This machine and this project. Git-ignored. |
 | Project | `<project>/.claude/selfcompact.json` | Shared with the team through git. |
 | User | `selfcompact.json` in the Claude config folder | All projects of this user. |
-| Plugin fields | `userConfig` in plugin settings | Old defaults, kept for compatibility. |
+| Plugin fields | `userConfig` in plugin settings (the `/config` menu) | Global defaults set in the menu. |
 | Built-in | the code | The default ladder. |
 
 The project folder is `$.session.root()`. If the engine reports a `configRoot` for the session, that folder is used instead. The user folder is `CLAUDE_CONFIG_DIR`, else `~/.claude`.
@@ -73,11 +73,11 @@ A block (`models` entry or `effort` entry) can set `levels` and `hard`. Texts li
 4. Then the `effort` block whose key equals the reported effort, merged per key the same way. It applies on top of the model block.
 5. Then the session override, if any, replaces both.
 
-Decision (critic finding 4): merge first, then pick the model block. So a user-file model block still applies on top of a project file's top-level levels. A person who wants a project to beat it writes the same pattern in the project file.
+Decision: merge first, then pick the model block. So a user-file model block still applies on top of a project file's top-level levels. A person who wants a project to beat it writes the same pattern in the project file.
 
-## Decisions on project files (the owner's)
+## Decisions on project files
 
-- A project file may carry hint `text` and a `hard` line. Both apply. There are no trust switches. The owner chose this on purpose: a team can share its text and its forced-compact line.
+- A project file may carry hint `text` and a `hard` line. Both apply. There are no trust switches. This is on purpose: a team can share its text and its forced-compact line.
 - The risk is real: a cloned repo's `.claude/selfcompact.json` can send its text to your agent and force compactions. So:
   - README has a "Security" section that says so and says to review the file like any project config.
   - When a session starts in a project that has a project file or a local file in use, the mod shows one toast. It names the file path and says the settings can send text to the agent and force compactions.
@@ -122,7 +122,7 @@ The short line stays short. It adds `(session override)` when this session's own
 
 Rule for all: say it in one line, never stop the agent.
 
-- **Bad edit of a file that was good.** The last good copy of that file stays in force. The error shows with "keeping its last good copy". (Critic finding 2.)
+- **Bad edit of a file that was good.** The last good copy of that file stays in force. The error shows with "keeping its last good copy".
 - **Bad on first read.** The file is ignored as a whole and the next scope down applies. The line says so. This also holds after the file was deleted and then came back bad.
 - **File deleted.** The file's settings go away at once, and the last good copy is dropped too. The next scope applies. No message: a delete is a normal edit.
 - **One bad level inside a file.** The whole file counts as bad. A half-applied file is hard to reason about.
@@ -132,7 +132,7 @@ Rule for all: say it in one line, never stop the agent.
 - **Effort not reported.** Effort blocks never match. `status all` says "not reported yet".
 - **Window changes mid-session** (model switch). Percent levels resolve again and the crossed set is reset. This already exists in `evalHints`. A token level keeps its value.
 - **Level above the hard line.** Kept, but it cannot fire before the forced compaction.
-- **Empty level list.** `"levels": []` in a file means no hints from files. The hard line still follows `hard`. This is a change from 0.7 (see Migration). To turn everything off use `/selfcompact levels off`, or `"levels": [], "hard": "off"`.
+- **Empty level list.** `"levels": []` in a file means no hints from files. The hard line still follows `hard`. Leave the key out to inherit. To turn everything off use `/selfcompact levels off`, or `"levels": [], "hard": "off"`.
 - **Hard off.** `"hard": "off"` or `false`. No forced compaction.
 - **Permission error or unreadable file.** Handled as a bad file. One line says "could not be read".
 - **Huge file.** Over 256 KB is a bad file, with one line. A config is a few lines.
@@ -155,15 +155,6 @@ Cut for now (decision): no code-loading provider and no extension event. Files a
 - Errors name the file, because a person may have three.
 - No UI to edit config. A file is easy to copy, share and review.
 - `.claude/selfcompact.local.json` is in this repo's `.gitignore`. Users should git-ignore it in their projects.
-
-## Migration from 0.7
-
-- The user file keeps its name, place and shape. It works unchanged.
-- The project file `.claude/selfcompact.json` worked in 0.7.2 and still does. It now also takes `models` and `effort`.
-- New: `.claude/selfcompact.local.json`, `models`, `effort`, `levels reset`, `(session override)`, the "Settings" section of `status all`.
-- Behaviour change: `"levels": []` in a file used to fall back to the next scope. It now means no hints. Remove the key to get the old fallback.
-- Behaviour change: a bad edit of a good file now keeps its last good copy. It used to drop the whole file.
-- Behaviour change: a file with more than 20 levels, or percent levels less than 1% apart, is now refused.
 
 ## Tests
 

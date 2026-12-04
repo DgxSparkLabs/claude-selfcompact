@@ -3,7 +3,7 @@ export const fmt = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : `${n
 export const DEFAULT_LEVELS = ['25%', '32%', '38%', '43%', '47%', '50%', '52%', '54%', '56%', '58%']   // the one place to change the defaults
 export const DEFAULT_HARD = '60%'   // past this the mod forces a compact itself; /selfcompact levels ... hard off|<x>
 export type LevelIn = { name?: string; at: string; text?: string }
-export type RLevel = { name: string; at: string; tokens: number; pct: number; words: string; band: 'soft' | 'firm' | 'urgent'; text?: string }
+export type RLevel = { name: string; at: string; tokens: number; pct: number; band: 'soft' | 'firm' | 'urgent'; text?: string }
 export function parseAt(s: string | undefined): string | null {
   const m = /^(\d+(?:\.\d+)?)(%|[kKmM]?)$/.exec(String(s ?? '').trim()); if (!m) return null
   const v = Number(m[1]); if (!(v > 0)) return null
@@ -15,13 +15,7 @@ export function atTokens(at: string, window: number): number {
   const v = Number(m[1])
   return m[2] === '%' ? (window > 0 ? Math.round(v * window / 100) : NaN) : Math.round(v * (m[2] === 'k' ? 1e3 : m[2] === 'm' ? 1e6 : 1))
 }
-export function wordsFor(rank: number, n: number): string {
-  const third = n > 1 ? Math.floor((rank * 3) / n) : 1   // 0 soft, 1 firm, 2 urgent (one level = firm)
-  if (third === 0) return 'context is getting full; there is still room'
-  if (third === 1) return 'context is full enough that a compact soon is likely better than later'
-  return 'context is nearly full; compact now unless something would be lost'
-}
-// Band by ABSOLUTE context fill, not level rank (the hints must pressure earlier; with the old floor(i*3/n) rank-thirds the first levels all stayed 'soft'). soft < 27%, firm 27-47%, urgent >= 47%. A token level is banded by its resolved pct too.
+// Band by ABSOLUTE context fill, not level rank (the hints must pressure earlier). soft < 27%, firm 27-47%, urgent >= 47%. A token level is banded by its resolved pct too.
 export function bandForPct(pct: number): 'soft' | 'firm' | 'urgent' {
   return pct >= 47 ? 'urgent' : pct >= 27 ? 'firm' : 'soft'
 }
@@ -47,7 +41,7 @@ export function hintText(l: RLevel, tokens: number, window: number, hardTok = Na
 // Resolve against the window, drop levels that cannot be resolved (percent with an unknown window), sort ascending, name by rank unless named.
 export function resolveLevels(levels: LevelIn[], window: number): RLevel[] {
   const rs = levels.map(l => ({ l, tokens: atTokens(l.at, window) })).filter(x => Number.isFinite(x.tokens) && x.tokens > 0).sort((a, b) => a.tokens - b.tokens)
-  return rs.map((x, i) => { const pct = window > 0 ? Math.round(x.tokens * 100 / window) : 0; return { name: x.l.name || `level ${i + 1}`, at: x.l.at, tokens: x.tokens, pct, words: wordsFor(i, rs.length), band: bandForPct(pct), ...(x.l.text ? { text: x.l.text } : {}) } })
+  return rs.map((x, i) => { const pct = window > 0 ? Math.round(x.tokens * 100 / window) : 0; return { name: x.l.name || `level ${i + 1}`, at: x.l.at, tokens: x.tokens, pct, band: bandForPct(pct), ...(x.l.text ? { text: x.l.text } : {}) } })
 }
 // The README table: every default level and the exact hint text sent at it, built from the constants above (1M window as the example).
 export function levelsTable(window = 1_000_000): string {

@@ -142,6 +142,7 @@ test('session override: shown in the short line, undone by levels reset', async 
   mock.clock(on)
   expect(await say($, '')).not.toContain('session override')
   const s = await say($, 'levels 15%')
+  expect(await meter($)).toContain('next hint: level 1 at 15%')   // the row follows the command at once
   expect(s).toContain('(session override)'); expect(s).toContain('next hint: level 1 at 15%')
   expect(await say($, 'status all')).toContain('levels from this session')
   const r = await say($, 'levels reset')
