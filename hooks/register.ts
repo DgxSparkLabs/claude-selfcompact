@@ -494,7 +494,6 @@ export const register: Register = on => {
   registerMeter(on)
   on('session.start', async ($, e, next) => {
     const r = await next(e)
-    try { await $.ui.status(undefined) } catch { /* nothing to clear */ }   // 0.8.2: clear a status line an older version set (0.7.2), else it stays frozen beside the row
     await $.tool.register({
       name: 'self_compact',
       description: 'Compact your own context after you end this turn, then continue from a note you write to yourself. Use it when your judgment says now is a good moment (a natural break, context getting full). The note is passed to the summarizer and given back to you after the compaction. At most 3 per hour. Finish your current reply after calling it. You choose WHEN: "asap" (default) = about 2 s after your turn ends, even while a background agent runs (it keeps running and its report still arrives); "idle" = only when the whole session is idle, pick it when a person is mid-conversation with you or you want nothing running; "after_agents" = wait until no background agent runs, pick it when an agent result must be in the summary.',
@@ -622,14 +621,13 @@ export const register: Register = on => {
         await setHints($, [], (await getHints($)).last)
       }
     }
-    await refreshMeter($)   // the row above the prompt follows a changed level list at once
     const { context } = await $.session.usage()
     const meta = await getMeta($)
     const c = await getCfg($), rs = resolveLevels(c.levels, context.window)
     const list = rs.map(l => `${l.name} ${l.at.endsWith('%') ? `${l.at} = ${fmt(l.tokens)}` : `${fmt(l.tokens)} = ${l.pct}%`}`).join(', ')
     if (c.off) return { text: `${err}selfcompact: hints off for this session; context ${fmt(context.tokens ?? 0)}/${fmt(context.window)}; cycles: ${meta.cycle}` }
     const job = await getJob($)
-    if (full) return { text: `${err}${statusReport({ tokens: context.tokens ?? 0, window: context.window, levels: rs, fired: (await getHints($)).fired ?? [], hard: c.hard, job: job ? { cycle: job.cycle, phase: job.phase, when: job.when } : null, now: Date.now() })}\nCycles: ${meta.cycle}\n${settingsLines(c, rs, context.window).join('\n')}` }
+    if (full) return { text: `${err}${statusReport({ tokens: context.tokens ?? 0, window: context.window, levels: rs, fired: (await getHints($)).fired ?? [], hard: c.hard, job: job ? { cycle: job.cycle, phase: job.phase, when: job.when } : null, now: Date.now() })}\nLevels: ${list}; cycles: ${meta.cycle}\n${settingsLines(c, rs, context.window).join('\n')}` }
     return { text: `${err}${status(rs, context.tokens ?? 0, context.window, c.hard)}` + (args[0] === 'levels' ? `\nLevels: ${list}` : '') }
   }).catch(() => ({ text: 'selfcompact: the command failed inside the mod' } as any))
 }

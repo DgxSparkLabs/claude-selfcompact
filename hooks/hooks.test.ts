@@ -48,8 +48,7 @@ test('the row above the prompt shows the descriptive text, and no second status 
   mock.clock(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true } as any)
   const row = await meter($)
-  expect(seen.filter(s => s !== 'undefined').length).toBe(0)   // no status text is set: it showed the text twice
-  expect(seen).toContain('undefined')   // 0.8.2: a line left by an older version (0.7.2 set one) is cleared at session start
+  expect(seen.length).toBe(0)   // $.ui.status is never called: it showed the text twice
   for (const t of [row]) for (const part of ['190k/1000k', '(19%)', 'selfcompact', 'next hint: level 1 at 25% (250k)', 'forced compact at 600k']) expect(t).toContain(part)
 })
 
@@ -143,7 +142,6 @@ test('session override: shown in the short line, undone by levels reset', async 
   mock.clock(on)
   expect(await say($, '')).not.toContain('session override')
   const s = await say($, 'levels 15%')
-  expect(await meter($)).toContain('next hint: level 1 at 15%')   // the row follows the command at once
   expect(s).toContain('(session override)'); expect(s).toContain('next hint: level 1 at 15%')
   expect(await say($, 'status all')).toContain('levels from this session')
   const r = await say($, 'levels reset')
