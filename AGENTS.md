@@ -23,7 +23,7 @@ selfcompact is a Claude Code mod (a plugin with a hooks module that runs inside 
 | `.github/workflows/sanity.yml` | Daily health check and alert (see below). |
 | `tools/check-readme-table.sh` | Fails when the README hint table differs from the code. |
 | `tools/levels-table.ts` | Prints the README table of default levels and hint text (`bun tools/levels-table.ts`). |
-| `selfcompact.example.json` | Example of the user JSON config. |
+| `selfcompact.example.json` | Example of the JSON config (user file `selfcompact.json` in the Claude config folder, or `.claude/selfcompact.json` in a project). |
 | `tests/` | Hand-test procedures for an agent with a shell, one folder each. Start at `tests/README.md`. |
 | `media/` | Recordings, before/after stills and test GIFs used in the README. |
 | `types/index.d.ts` | Types for the stored job, meta and hint state. |
@@ -85,6 +85,10 @@ Run all of these from the repo root and fix anything they report.
 `.github/workflows/sanity.yml` runs daily, on push to `master` and by hand. It installs the newest Claude Code with the official installer (`curl -fsSL https://claude.ai/install.sh | bash`), prints `claude --version`, runs `claude plugin validate .`, `claude plugin test .` and `bash tools/check-readme-table.sh`. It needs no secrets. On a failed scheduled run, a second job opens or updates an issue titled "Sanity check failed" (Claude Code version, failing step, run link) with the built-in `GITHUB_TOKEN`, and closes it when a run passes. When the issue appears, reproduce locally with the same commands on the newest Claude Code, then fix the mod or the test. Keep the workflow free of secrets and of API calls to a model.
 
 Status output is short by default (see `README.md`). Hand tests that need the full text use `/sctest status all` or the status tool with `detail true`.
+
+## Config precedence
+
+Strongest first: `/selfcompact levels` (this session) > project file `.claude/selfcompact.json` > user file `selfcompact.json` (Claude config folder) > plugin `userConfig` fields > built-in defaults. Files are merged key by key and re-read when their modification time changes (`readOne` in `hooks/register.ts`). A bad file is ignored as a whole, reported in one line, and never silent. The status line and the row above the prompt are one text, built by `meterView` and set with `$.ui.status` wherever the meter atom is written.
 
 ## Commits
 

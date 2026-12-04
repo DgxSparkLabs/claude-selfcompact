@@ -15,7 +15,7 @@ The recording shows a real Claude Code session with a small model (Haiku). The l
 ## What it does
 
 - **Hints.** After a tool call, and at every model request of the main agent, the mod checks how full the context is. When a level is crossed, the agent gets one short hint. A long stretch without a tool call still gets its hint. A hint is not a rule. The agent weighs it against what it is doing now.
-- **A live meter.** A row above the prompt, and the status line, show the same descriptive text: tokens and window, percent, the next level with its tokens, the hard line, and `compact queued` when one is waiting. The row is cyan below the firm band, yellow in it and red in the urgent band. Example: `ctx 190k/1000k (19%) · next: level 1 at 25% (250k) · hard 600k`.
+- **A live meter.** A row above the prompt, and the status line, show the same line, and it says it is selfcompact: context tokens and window, percent, the next hint with its tokens, the forced-compact line, and `compact queued` when one is waiting. The row is cyan below the firm band, yellow in it and red in the urgent band. Example: `selfcompact · context 190k/1000k (19%) · next hint: level 1 at 25% (250k) · forced compact at 600k`.
 - **A `self_compact` tool.** The agent calls it with a note to itself: goal, what is done, next step, open risks. It also says when: `asap`, `idle` or `after_agents`.
 - **Compaction after the turn.** The compaction starts after the agent ends its turn. It never interrupts a running turn. It never holds a message you type.
 - **A wake-up with the note.** Right after the compaction the agent gets one turn that repeats its own note. The turn says how long the compaction took. The mod also saves the note as a named row in the transcript. The agent continues where it was.
@@ -66,7 +66,7 @@ Before and after one self-compaction. Left: the agent has queued `self_compact` 
 |---|---|
 | ![Before: self_compact was called and the compaction is queued](media/self-compact/before.svg) | ![After: the wake-up message holds the note and the agent continues](media/self-compact/after.svg) |
 
-- A meter row above the prompt, and the status line, with text such as `ctx 31k/1000k (3%) · next: level 1 at 25% (250k) · hard 600k`. `/selfcompact` shows the same line.
+- A meter row above the prompt, and the status line, with text such as `selfcompact · context 31k/1000k (3%) · next hint: level 1 at 25% (250k) · forced compact at 600k`. `/selfcompact` shows the same line.
 - After a tool result, the agent mentions a `[selfcompact hint: level 1]` line and says what a compaction would lose.
 - After `self_compact`, the tool answers `Compaction queued (when: asap)`. About 2 seconds after the turn ends, the conversation compacts.
 - The agent then gets one message that starts with `[selfcompact wake, cycle 1]`. It repeats the note and goes on.
@@ -119,7 +119,7 @@ At the hard line the agent first gets a stronger hint. If it has not called `sel
 
 ## JSON config
 
-One small JSON file sets the levels, the hint text per level and the hard stop. Copy [selfcompact.example.json](selfcompact.example.json) to `selfcompact.json` in your Claude config folder (normally `~/.claude/selfcompact.json`, or the folder named by `CLAUDE_CONFIG_DIR`) and edit it by hand.
+One small JSON file sets the levels, the hint text per level and the hard stop. Copy [selfcompact.example.json](selfcompact.example.json) to `selfcompact.json` in your Claude config folder (normally `~/.claude/selfcompact.json`, or the folder named by `CLAUDE_CONFIG_DIR`) and edit it by hand. A file with the same shape at `.claude/selfcompact.json` in a project applies to that project only.
 
 ```json
 {
@@ -136,8 +136,8 @@ One small JSON file sets the levels, the hint text per level and the hard stop. 
 - `levels`: a list. Each entry is a string (`"180k"`, `"60%"`, `"1m"`) or an object with `at`, and optionally `name` and `text`. Any number of levels, in tokens or percent.
 - `text`: what the agent is told at that level, after the line that gives the context size. Leave it out and the default text for that band is used (see the table above).
 - `hard`: `"90%"`, `"800k"`, or `"off"` for no forced compaction. Leave it out for the default.
-- Order of precedence: the levels you set with `/selfcompact levels` in one session, then this file, then the `levels`/`hard`/`hints` fields in the plugin settings, then the built-in defaults.
-- The file is read again within about 10 seconds of a change.
+- Order of precedence, strongest first: the levels you set with `/selfcompact levels` in one session; the project file `.claude/selfcompact.json` in the working folder; the user file; the `levels`/`hard`/`hints` fields in the plugin settings; the built-in defaults. A project file overrides the user file key by key (`levels`, `hard`).
+- The files apply live. The mod checks each file's modification time at every hint check and status call, and reads it again only when it changed. No restart is needed.
 - A file that does not parse, or that has a bad level, is ignored as a whole. The mod says so in one line in a toast and at the top of `/selfcompact` and `selfcompact_status`, and the other settings apply. A missing file is not an error.
 
 ## Commands and tools

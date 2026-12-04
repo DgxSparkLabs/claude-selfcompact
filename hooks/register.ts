@@ -8,7 +8,7 @@ export type { LevelIn, RLevel }
 import type { Job, Meta } from '../types'
 
 // selfcompact changelog.
-// 0.7.2: the meter row above the prompt and $.ui.status show the descriptive line again (tokens/window, percent, next level with tokens, hard line, queued), set at every point the meter is written.
+// 0.7.2: the meter row above the prompt and $.ui.status show a descriptive line that names selfcompact (context tokens/window, percent, next hint with tokens, forced-compact line, queued), set at every point the meter is written; the JSON file is re-read when it changes (no restart); a project file .claude/selfcompact.json overrides the user file.
 // 0.7.1: the default ladder is scaled down to 10 levels (25% to 58%) with the hard line at 60%; bands are soft below 27%, firm 27-47%, urgent from 47%; the hint text is unchanged.
 // 0.7.0: the context meter is refreshed after a compaction you start by hand (/compact) or the engine starts, and after a queue or a drop; /selfcompact and selfcompact_status print two short lines by default (full detail on request); an optional JSON file (selfcompact.json in the Claude config folder) sets the levels, the hint text per level and the hard stop.
 // 0.6.1: hint bands follow absolute context fill (soft below 40%, firm 40-70%, urgent from 70%) instead of level rank; the meter is refreshed right after a compaction and at session start.
@@ -95,8 +95,9 @@ export function meterView(rs: RLevel[], tokens: number, window: number, queued: 
   // tone by absolute fill, matching the hint bands (soft/firm/urgent -> dim/warn/urgent); no levels keeps it dim
   const tone: Tone = rs.length === 0 ? 'dim' : pct >= 47 ? 'urgent' : pct >= 27 ? 'warn' : 'dim'
   const h = hard ? atTokens(hard, window) : NaN
-  // the descriptive line (the 0.5 status text): tokens/window, percent, next level with tokens, hard line, queued
-  const text = `ctx ${fmt(tokens)}/${fmt(window)} (${pct}%)` + (rs.length ? ` · ${nextText(rs, tokens)}` : '') + (Number.isFinite(h) ? ` · hard ${fmt(h)}` : '') + (queued ? ' · compact queued' : '')
+  // the descriptive line: says it is selfcompact; tokens/window, percent, next hint with tokens, forced-compact line, queued
+  const nl = rs.find(x => tokens < x.tokens)
+  const text = `selfcompact · context ${fmt(tokens)}/${fmt(window)} (${pct}%)` + (rs.length ? (nl ? ` · next hint: ${nl.name} at ${nl.at.endsWith('%') ? `${nl.at} (${fmt(nl.tokens)})` : nl.at}` : ' · no more hints') : '') + (Number.isFinite(h) ? ` · forced compact at ${fmt(h)}` : '') + (queued ? ' · compact queued' : '')
   return { text, tone }
 }
 export function wakeText(cycle: number, note: string, secs?: number): string {
@@ -177,25 +178,41 @@ async function getUserCfg($: any): Promise<UserCfg> {
   } catch { /* no config rows: defaults */ }
   userCache = { t: Date.now(), v }; return v
 }
-let fileCache: { t: number; v: FileCfg | null } | null = null
-let fileErr: string | null = null   // one line while the JSON file is bad; shown in status, toast once per message
+// The JSON files, live: each is checked by size and modification time at every call (one cheap stat), and parsed again only when it changed.
+// Order: the project file (.claude/selfcompact.json in the working folder) overrides the user file (selfcompact.json in the Claude config folder), key by key.
+export function mergeFileCfg(user: FileCfg | null, project: FileCfg | null): FileCfg | null {
+  if (!user && !project) return null
+  return { ...(user ?? {}), ...(project ?? {}) }
+}
+type OneFile = { sig: string; cfg: FileCfg | null; err: string | null }
+const fileCache = new Map<string, OneFile>()
+let fileErr: string | null = null   // one line while a JSON file is bad; shown in status, toast once per message
 let fileToasted = ''
-async function getFileCfg($: any): Promise<FileCfg | null> {
-  if (fileCache && Date.now() - fileCache.t < 10_000) return fileCache.v
-  let v: FileCfg | null = null, err: string | null = null
-  try {
-    const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) || ((await $.env.get('HOME')) ? (await $.env.get('HOME')) + '/.claude' : '')
-    const path = dir ? `${dir}/selfcompact.json` : ''
-    if (path && (await $.fs.exists(path))) {
+async function readOne($: any, path: string, label: string): Promise<OneFile> {
+  let sig = 'none'
+  try { if (await $.fs.exists(path)) { const st = await $.fs.stat(path); sig = `${st.mtimeMs}:${st.size}` } } catch { /* unreadable: treated as no file */ }
+  const old = fileCache.get(path)
+  if (old && old.sig === sig) return old
+  let cfg: FileCfg | null = null, err: string | null = null
+  if (sig !== 'none') {
+    try {
       const raw = await $.fs.read(path)
       const p = parseFileCfg(typeof raw === 'string' ? raw : String((raw as any)?.text ?? ''))
-      if (p.error) err = `selfcompact.json ignored: ${p.error}` ; else v = p.cfg ?? null
-    }
-  } catch { /* no file or not readable: defaults */ }
-  fileErr = err
-  if (err && err !== fileToasted) { fileToasted = err; try { $.ui.toast(err.slice(0, 200), { timeoutMs: 10000 }) } catch { /* toast only */ } }
-  if (!err) fileToasted = ''
-  fileCache = { t: Date.now(), v }; return v
+      if (p.error) err = `${label} ignored: ${p.error}`; else cfg = p.cfg ?? null
+    } catch { /* not readable: defaults */ }
+  }
+  const one = { sig, cfg, err }; fileCache.set(path, one); return one
+}
+async function getFileCfg($: any): Promise<FileCfg | null> {
+  const home = await $.env.get('HOME')
+  const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) || (home ? home + '/.claude' : '')
+  const u = dir ? await readOne($, `${dir}/selfcompact.json`, 'selfcompact.json') : null
+  const pr = await readOne($, '.claude/selfcompact.json', 'project selfcompact.json')
+  const errs = [u?.err, pr.err].filter((x): x is string => !!x)
+  fileErr = errs.length ? errs.join('; ') : null
+  if (fileErr && fileErr !== fileToasted) { fileToasted = fileErr; try { $.ui.toast(fileErr.slice(0, 200), { timeoutMs: 10000 }) } catch { /* toast only */ } }
+  if (!fileErr) fileToasted = ''
+  return mergeFileCfg(u?.cfg ?? null, pr.cfg)
 }
 async function getSessLevels($: any): Promise<SessionLevels> { try { return (((await $.state.get(LEVELS)) as any)?.value ?? null) as SessionLevels } catch { return null } }
 async function getCfg($: any): Promise<Cfg> { return resolveCfg(await getSessLevels($), await getUserCfg($), await getFileCfg($)) }
