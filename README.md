@@ -227,3 +227,7 @@ Version 0.5.0. Tested on Claude Code 2.1.336. A scripted test bench ran the earl
 ## License
 
 MIT, see LICENSE.
+
+## Testing
+
+Hand tests for agents and people, one folder per test: [tests/README.md](tests/README.md).
