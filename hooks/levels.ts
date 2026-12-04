@@ -1,7 +1,7 @@
 // Pure level logic and the hint wording: no imports, so tools/levels-table.ts can run it without Claude Code.
 export const fmt = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`)
-export const DEFAULT_LEVELS = ['27%', '34%', '42%', '50%', '55%', '60%', '65%', '70%', '78%', '80%', '82%', '84%', '86%', '90%']   // the one place to change the defaults
-export const DEFAULT_HARD = '90%'   // past this the mod forces a compact itself; /selfcompact levels ... hard off|<x>
+export const DEFAULT_LEVELS = ['25%', '32%', '38%', '43%', '47%', '50%', '52%', '54%', '56%', '58%']   // the one place to change the defaults
+export const DEFAULT_HARD = '60%'   // past this the mod forces a compact itself; /selfcompact levels ... hard off|<x>
 export type LevelIn = { name?: string; at: string; text?: string }
 export type RLevel = { name: string; at: string; tokens: number; pct: number; words: string; band: 'soft' | 'firm' | 'urgent'; text?: string }
 export function parseAt(s: string | undefined): string | null {
@@ -21,9 +21,9 @@ export function wordsFor(rank: number, n: number): string {
   if (third === 1) return 'context is full enough that a compact soon is likely better than later'
   return 'context is nearly full; compact now unless something would be lost'
 }
-// Band by ABSOLUTE context fill, not level rank (the hints must pressure earlier; with 14 levels the old floor(i*3/n) rank-thirds left 27-55% all 'soft'). soft < 40%, firm 40-70%, urgent >= 70%. A token level is banded by its resolved pct too.
+// Band by ABSOLUTE context fill, not level rank (the hints must pressure earlier; with the old floor(i*3/n) rank-thirds the first levels all stayed 'soft'). soft < 27%, firm 27-47%, urgent >= 47%. A token level is banded by its resolved pct too.
 export function bandForPct(pct: number): 'soft' | 'firm' | 'urgent' {
-  return pct >= 70 ? 'urgent' : pct >= 40 ? 'firm' : 'soft'
+  return pct >= 47 ? 'urgent' : pct >= 27 ? 'firm' : 'soft'
 }
 // Hint wording by band (more enticing, still honest). soft = light nudge; firm = recommend now and name the cost of waiting; urgent = strongly urge, say how close the forced compaction is (only when a hard line is set).
 export const HOW = 'To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks).'

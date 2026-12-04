@@ -8,6 +8,7 @@ export type { LevelIn, RLevel }
 import type { Job, Meta } from '../types'
 
 // selfcompact changelog.
+// 0.7.1: the default ladder is scaled down to 10 levels (25% to 58%) with the hard line at 60%; bands are soft below 27%, firm 27-47%, urgent from 47%; the hint text is unchanged.
 // 0.7.0: the context meter is refreshed after a compaction you start by hand (/compact) or the engine starts, and after a queue or a drop; /selfcompact and selfcompact_status print two short lines by default (full detail on request); an optional JSON file (selfcompact.json in the Claude config folder) sets the levels, the hint text per level and the hard stop.
 // 0.6.1: hint bands follow absolute context fill (soft below 40%, firm 40-70%, urgent from 70%) instead of level rank; the meter is refreshed right after a compaction and at session start.
 // 0.6: a session keeps its own levels in $.state (userConfig fields levels/hard/hints give the defaults); hints also fire at every main-agent model request (turn.step); a live meter above the prompt; the note is also a named transcript row (selfcompact.note); the log dir comes from the session scratchpad; the wake text says how long the compaction took.
@@ -92,7 +93,7 @@ export function meterView(rs: RLevel[], tokens: number, window: number, queued: 
   const pct = window ? Math.round((tokens * 100) / window) : 0
   const n = rs.find(x => tokens < x.tokens)
   // tone by absolute fill, matching the hint bands (soft/firm/urgent -> dim/warn/urgent); no levels keeps it dim
-  const tone: Tone = rs.length === 0 ? 'dim' : pct >= 70 ? 'urgent' : pct >= 40 ? 'warn' : 'dim'
+  const tone: Tone = rs.length === 0 ? 'dim' : pct >= 47 ? 'urgent' : pct >= 27 ? 'warn' : 'dim'
   const nx = rs.length ? (n ? ` · next ${n.pct}%` : ' · past hints') : ''
   return { text: `ctx ${pct}%${nx}${queued ? ' · queued' : ''}`, tone }
 }

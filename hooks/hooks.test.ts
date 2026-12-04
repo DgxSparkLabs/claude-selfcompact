@@ -61,7 +61,7 @@ test('a bad JSON file is reported in one line and the defaults are used', async 
   mock.clock(on)
   const t = await say($, '')
   expect(t.split('\n')[0]).toContain('selfcompact.json ignored: not valid JSON'); expect(t).toContain('using the other settings')
-  expect(t).toContain('next: level 1 at 27%')   // the built-in defaults
+  expect(t).toContain('next: level 1 at 25%')   // the built-in defaults
 })
 test('/selfcompact status all lists every level; the default does not', async ($, on) => {
   const box = { tokens: 300_000 }
@@ -69,5 +69,5 @@ test('/selfcompact status all lists every level; the default does not', async ($
   mock.clock(on)
   const short = await say($, ''), full = await say($, 'status all')
   expect(short.split('\n').length).toBe(1); expect(short).not.toContain('Levels:')
-  expect(full).toContain('Hints fired:'); expect(full).toContain('Levels: level 1 27%')
+  expect(full).toContain('Hints fired:'); expect(full).toContain('Levels: level 1 25%')
 })

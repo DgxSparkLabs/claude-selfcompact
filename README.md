@@ -19,7 +19,7 @@ The recording shows a real Claude Code session with a small model (Haiku). The l
 - **A `self_compact` tool.** The agent calls it with a note to itself: goal, what is done, next step, open risks. It also says when: `asap`, `idle` or `after_agents`.
 - **Compaction after the turn.** The compaction starts after the agent ends its turn. It never interrupts a running turn. It never holds a message you type.
 - **A wake-up with the note.** Right after the compaction the agent gets one turn that repeats its own note. The turn says how long the compaction took. The mod also saves the note as a named row in the transcript. The agent continues where it was.
-- **A forced compaction at the last level.** Past 90% the mod queues a compaction itself, with an automatic note.
+- **A forced compaction at the last level.** Past 60% the mod queues a compaction itself, with an automatic note.
 
 ## Before you start
 
@@ -66,62 +66,54 @@ Before and after one self-compaction. Left: the agent has queued `self_compact` 
 |---|---|
 | ![Before: self_compact was called and the compaction is queued](media/self-compact/before.svg) | ![After: the wake-up message holds the note and the agent continues](media/self-compact/after.svg) |
 
-- A meter above the prompt with text such as `ctx 3% · next 27%`. `/selfcompact` shows `ctx 31k/1M (3%) · next: level 2 at 2% (20k)`.
+- A meter above the prompt with text such as `ctx 3% · next 25%`. `/selfcompact` shows `ctx 31k/1M (3%) · next: level 2 at 2% (20k)`.
 - After a tool result, the agent mentions a `[selfcompact hint: level 1]` line and says what a compaction would lose.
 - After `self_compact`, the tool answers `Compaction queued (when: asap)`. About 2 seconds after the turn ends, the conversation compacts.
 - The agent then gets one message that starts with `[selfcompact wake, cycle 1]`. It repeats the note and goes on.
 
 ## Levels
 
-The default is 14 levels and a hard line at 90%. A level is a percent of the context window, or a token count. The table shows the tokens for a 1M window.
+The default is 10 levels and a hard line at 60%. A level is a percent of the context window, or a token count. The table shows the tokens for a 1M window.
 
 | Level | Percent | Tokens at 1M |
 |---|---|---|
-| 1 | 27% | 270k |
-| 2 | 34% | 340k |
-| 3 | 42% | 420k |
-| 4 | 50% | 500k |
-| 5 | 55% | 550k |
-| 6 | 60% | 600k |
-| 7 | 65% | 650k |
-| 8 | 70% | 700k |
-| 9 | 78% | 780k |
-| 10 | 80% | 800k |
-| 11 | 82% | 820k |
-| 12 | 84% | 840k |
-| 13 | 86% | 860k |
-| 14 | 90% | 900k |
-| Hard line | 90% | 900k |
+| 1 | 25% | 250k |
+| 2 | 32% | 320k |
+| 3 | 38% | 380k |
+| 4 | 43% | 430k |
+| 5 | 47% | 470k |
+| 6 | 50% | 500k |
+| 7 | 52% | 520k |
+| 8 | 54% | 540k |
+| 9 | 56% | 560k |
+| 10 | 58% | 580k |
+| Hard line | 60% | 600k |
 
-Level 14 (90%) and the hard line (90%) are the same point. At 90% the forced compaction takes over.
+Level 10 (58%) comes just before the hard line (60%). At 60% the forced compaction takes over.
 
 ### The hint text at each default level
 
-This is the exact text the agent gets at each default level (1M window, hard line 90%). It is built from the code's own constants by `tools/levels-table.ts`, so it cannot drift. Run `bun tools/levels-table.ts` to print it again after a change. You can replace the text of any level in the JSON config below.
+This is the exact text the agent gets at each default level (1M window, hard line 60%). It is built from the code's own constants by `tools/levels-table.ts`, so it cannot drift. Run `bun tools/levels-table.ts` to print it again after a change. You can replace the text of any level in the JSON config below.
 
 <details>
-<summary>All 14 levels with their hint text</summary>
+<summary>All 10 levels with their hint text</summary>
 
-| Level | At | Band | Hint text sent (1M window, hard line 90%) |
+| Level | At | Band | Hint text sent (1M window, hard line 60%) |
 |---|---|---|---|
-| level 1 | 27% | soft | [selfcompact hint: level 1] Context 270k of 1000k (27%). There is still room. This is a hint, not a rule. Weigh it against your current work: name what you are doing now and what a compact now would lose (for example a test run in the middle, output you still need). Ask yourself: is a yes-or-no choice right here, or does the work decide the moment? To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). Otherwise carry on. |
-| level 2 | 34% | soft | [selfcompact hint: level 2] Context 340k of 1000k (34%). There is still room. This is a hint, not a rule. Weigh it against your current work: name what you are doing now and what a compact now would lose (for example a test run in the middle, output you still need). Ask yourself: is a yes-or-no choice right here, or does the work decide the moment? To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). Otherwise carry on. |
-| level 3 | 42% | firm | [selfcompact hint: level 3] Context 420k of 1000k (42%). I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
-| level 4 | 50% | firm | [selfcompact hint: level 4] Context 500k of 1000k (50%). I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
-| level 5 | 55% | firm | [selfcompact hint: level 5] Context 550k of 1000k (55%). I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
-| level 6 | 60% | firm | [selfcompact hint: level 6] Context 600k of 1000k (60%). I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
-| level 7 | 65% | firm | [selfcompact hint: level 7] Context 650k of 1000k (65%). I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
-| level 8 | 70% | urgent | [selfcompact hint: level 8] Context 700k of 1000k (70%). I strongly urge you to compact now. The forced-compaction line is 200k tokens away (at 900k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
-| level 9 | 78% | urgent | [selfcompact hint: level 9] Context 780k of 1000k (78%). I strongly urge you to compact now. The forced-compaction line is 120k tokens away (at 900k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
-| level 10 | 80% | urgent | [selfcompact hint: level 10] Context 800k of 1000k (80%). I strongly urge you to compact now. The forced-compaction line is 100k tokens away (at 900k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
-| level 11 | 82% | urgent | [selfcompact hint: level 11] Context 820k of 1000k (82%). I strongly urge you to compact now. The forced-compaction line is 80k tokens away (at 900k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
-| level 12 | 84% | urgent | [selfcompact hint: level 12] Context 840k of 1000k (84%). I strongly urge you to compact now. The forced-compaction line is 60k tokens away (at 900k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
-| level 13 | 86% | urgent | [selfcompact hint: level 13] Context 860k of 1000k (86%). I strongly urge you to compact now. The forced-compaction line is 40k tokens away (at 900k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
-| level 14 | 90% | urgent | [selfcompact hint: level 14] Context 900k of 1000k (90%). I strongly urge you to compact now. You are at the forced-compaction line: the mod compacts for you at the end of this turn with an automatic note. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 1 | 25% | soft | [selfcompact hint: level 1] Context 250k of 1000k (25%). There is still room. This is a hint, not a rule. Weigh it against your current work: name what you are doing now and what a compact now would lose (for example a test run in the middle, output you still need). Ask yourself: is a yes-or-no choice right here, or does the work decide the moment? To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). Otherwise carry on. |
+| level 2 | 32% | firm | [selfcompact hint: level 2] Context 320k of 1000k (32%). I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 3 | 38% | firm | [selfcompact hint: level 3] Context 380k of 1000k (38%). I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 4 | 43% | firm | [selfcompact hint: level 4] Context 430k of 1000k (43%). I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 5 | 47% | urgent | [selfcompact hint: level 5] Context 470k of 1000k (47%). I strongly urge you to compact now. The forced-compaction line is 130k tokens away (at 600k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 6 | 50% | urgent | [selfcompact hint: level 6] Context 500k of 1000k (50%). I strongly urge you to compact now. The forced-compaction line is 100k tokens away (at 600k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 7 | 52% | urgent | [selfcompact hint: level 7] Context 520k of 1000k (52%). I strongly urge you to compact now. The forced-compaction line is 80k tokens away (at 600k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 8 | 54% | urgent | [selfcompact hint: level 8] Context 540k of 1000k (54%). I strongly urge you to compact now. The forced-compaction line is 60k tokens away (at 600k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 9 | 56% | urgent | [selfcompact hint: level 9] Context 560k of 1000k (56%). I strongly urge you to compact now. The forced-compaction line is 40k tokens away (at 600k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
+| level 10 | 58% | urgent | [selfcompact hint: level 10] Context 580k of 1000k (58%). I strongly urge you to compact now. The forced-compaction line is 20k tokens away (at 600k); past it the mod compacts for you with an automatic note, and that loses more than a note you write. It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
 
 </details>
 
-The wording of a hint follows how full the context is, not the level number. Below 40% the hint is a light nudge. From 40% to 70% it is firm: compact soon. From 70% up it is a strong urge. The meter colour follows the same three bands. An older scheme stayed too soft until the context was already very full.
+The wording of a hint follows how full the context is, not the level number. Below 27% the hint is a light nudge. From 27% to 47% it is firm: compact soon. From 47% up it is a strong urge. The meter colour follows the same three bands. An older scheme stayed too soft until the context was already very full.
 
 At the hard line the agent first gets a stronger hint. If it has not called `self_compact` by the end of the turn, the mod queues a compaction with an automatic note.
 
@@ -174,8 +166,8 @@ The recording shows `/selfcompact levels` with no arguments, which lists the lev
 A real answer of `selfcompact_status` with the default levels is now two short lines (a third line shows only when a compaction is queued):
 
 ```
-Context: 194k of 1000k tokens (19%). Next level: 27% = 270k.
-Hard limit: 90% = 900k.
+Context: 194k of 1000k tokens (19%). Next level: 25% = 250k.
+Hard limit: 60% = 600k.
 ```
 
 The older recordings above show the long form from versions before 0.7.
@@ -298,7 +290,7 @@ A GitHub Actions workflow (`.github/workflows/sanity.yml`) runs every day, on ev
 
 ## Recorded on / Version
 
-Version 0.7.0. The recordings and test bench runs predate 0.6. They do not show the 0.6 features: the `turn.step` hints, the meter, the bands and per-session levels. Tested on Claude Code 2.1.336. A scripted test bench ran the earlier versions in real terminal sessions with a small model. Scenarios: messages typed during a compaction, a mod reload during a compaction, three compactions in an hour, a busy session, background subagents.
+Version 0.7.1. The recordings and test bench runs predate 0.6. They do not show the 0.6 features: the `turn.step` hints, the meter, the bands and per-session levels. Tested on Claude Code 2.1.336. A scripted test bench ran the earlier versions in real terminal sessions with a small model. Scenarios: messages typed during a compaction, a mod reload during a compaction, three compactions in an hour, a busy session, background subagents.
 
 ## License
 

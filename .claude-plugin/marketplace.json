@@ -11,7 +11,7 @@
       "author": {
         "name": "the selfcompact authors"
       },
-      "version": "0.7.0"
+      "version": "0.7.1"
     }
   ],
   "description": "Let Claude Code compact its own context with judgment."
