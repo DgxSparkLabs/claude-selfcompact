@@ -1,20 +1,23 @@
+import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
+import { registerMeter } from './render'
 import type { Job, Meta } from '../types'
 
-// selfcompact 0.5: hint levels are `at` strings ("180k", "180000", "60%"), any count, any mix; resolved against context.window at each check; levels persist in $.store, the crossed set in $.state (a hot reload cannot repeat a hint).
-// selfcompact 0.4: the agent chooses WHEN (asap | idle | after_agents). asap compacts 2 s after the main agent's turn.complete, no idle gate (a compact is accepted while a background agent runs).
-// selfcompact 0.3 design:
-// Rules: no hook on prompt.submit (a person's message is never held); compact only on a
-// session.state idle event, one try per event, no polling loop; job phase lives in $.state so a
-// reload loses nothing; one wake per cycle; max 3 cycles per hour;
-// the log is one file per event and never holds the note text.
+// selfcompact 0.6.1 (12-04, owner call turns 250-253): (a) hint BANDS now follow absolute context fill (soft <40%, firm 40-70%, urgent >=70%) via bandForPct, not level rank — the old floor(i*3/n) left his 14 levels reading 'soft' until ~55%, so he ignored them; firm now opens at 42%. (b) METER no longer goes stale right after a compaction: wake() sets it from the compaction's known tokensAfter (usage() can still report the pre-compaction count), and session.start refreshes it so it is never blank. Note cap already 200k (his turn 26).
+// selfcompact 0.6 (12-04): (0) levels set by /selfcompact live in $.state of THAT session (lasts with the transcript), never in the plugin-wide $.store (live bug 12-04 07:12: a test session replaced the lead's levels); defaults come from the userConfig fields levels/hard/hints (read via $.config), else DEFAULT_*; /selfcompact levels off|default; toasts on queued/done/dropped; typed atoms. (1) hints also at every MAIN-agent model request (turn.step) so a stretch without a tool call still gets its hint; one shared check, one crossed set, a mutex, so a level fires once whichever path sees it first; (2) a live meter in the BesidePrompt cell (replaces the status line); (3) the note is also a named transcript row selfcompact.note, appended after the compaction; (4) log dir from the session scratchpad, no hard-coded path; (5) the wake says how long the compaction took.
+// selfcompact 0.5 (12-04): hint levels are `at` strings ("180k", "180000", "60%"), any count, any mix; resolved against context.window at each check; levels persist in $.store, the crossed set in $.state (a hot reload cannot repeat a hint).
+// selfcompact 0.4 (12-04): the agent chooses WHEN (asap | idle | after_agents). asap compacts 2 s after the main agent's turn.complete, no idle gate (probe: compact is accepted while a background agent runs).
+// selfcompact 0.3 (12-04). Design: docs/plans/selfcompact/findings_probe_1204.md + premortem_fmea.md.
+// Rules: no hook on prompt.submit (a person's message is never held, F1); a compaction starts from one of three triggers: asap (2 s after the main agent's turn.complete), idle (a session.state idle event), after_agents (turn end with no agent running); one try per event, no polling loop; job phase lives in $.state so a
+// reload loses nothing; one wake per cycle (deliveredCycle, F4); max 3 cycles per hour (F17);
+// the log is one file per event and never holds the note text (F10, F12).
 const JOB = { plugin: 'selfcompact', key: 'job' } as const
 const META = { plugin: 'selfcompact', key: 'meta' } as const
 const HINTS = { plugin: 'selfcompact', key: 'hints' } as const
-export const DEFAULT_LEVELS = ['27%', '34%', '42%', '50%', '55%', '60%', '65%', '70%', '78%', '80%', '82%', '84%', '86%', '90%']   // the one place to change the defaults
+const LEVELS = { plugin: 'selfcompact', key: 'levels' } as const
+export const DEFAULT_LEVELS = ['27%', '34%', '42%', '50%', '55%', '60%', '65%', '70%', '78%', '80%', '82%', '84%', '86%', '90%']   // the one place to change the defaults (his list, 12-04 06:31)
 export const DEFAULT_HARD = '90%'   // past this the mod forces a compact itself; /selfcompact levels ... hard off|<x>
-const LOGDIR = '/tmp/claude-1000/selfcompact-log'
-const NOTE_CAP = 200_000
+const NOTE_CAP = 200_000  // his call 12-04 04:2x turn 26
 const MAX_PER_HOUR = 3
 const AFTER_MS = 2000
 const DEADLINE_MS = 180_000
@@ -25,7 +28,7 @@ const BASE = 'Keep: the goal, the asks still open and in whose words, decisions 
 
 // ---- pure level logic (unit-tested in levels.test.ts) ----
 export type LevelIn = { name?: string; at: string }
-export type RLevel = { name: string; at: string; tokens: number; pct: number; words: string }
+export type RLevel = { name: string; at: string; tokens: number; pct: number; words: string; band: 'soft' | 'firm' | 'urgent' }
 export function parseAt(s: string | undefined): string | null {
   const m = /^(\d+(?:\.\d+)?)(%|[kKmM]?)$/.exec(String(s ?? '').trim()); if (!m) return null
   const v = Number(m[1]); if (!(v > 0)) return null
@@ -43,6 +46,12 @@ export function wordsFor(rank: number, n: number): string {
   if (third === 1) return 'context is full enough that a compact soon is likely better than later'
   return 'context is nearly full; compact now unless something would be lost'
 }
+// Band by ABSOLUTE context fill, not level rank (owner 12-04 call turns 252-253: the hints must pressure
+// earlier; with 14 levels the old floor(i*3/n) rank-thirds left 27-55% all 'soft', so they were ignored
+// until ~50%). soft < 40%, firm 40-70%, urgent >= 70%. A token level is banded by its resolved pct too.
+export function bandForPct(pct: number): 'soft' | 'firm' | 'urgent' {
+  return pct >= 70 ? 'urgent' : pct >= 40 ? 'firm' : 'soft'
+}
 // Forced compact: past the hard line, no job queued, not forced already in this crossing.
 export function shouldForce(tokens: number, hardTokens: number, hasJob: boolean, forced: boolean): boolean {
   return Number.isFinite(hardTokens) && hardTokens > 0 && tokens >= hardTokens && !hasJob && !forced
@@ -51,7 +60,7 @@ export const FORCED_NOTE = 'forced at the hard line: write your own note next ti
 // Resolve against the window, drop levels that cannot be resolved (percent with an unknown window), sort ascending, name by rank unless named.
 export function resolveLevels(levels: LevelIn[], window: number): RLevel[] {
   const rs = levels.map(l => ({ l, tokens: atTokens(l.at, window) })).filter(x => Number.isFinite(x.tokens) && x.tokens > 0).sort((a, b) => a.tokens - b.tokens)
-  return rs.map((x, i) => ({ name: x.l.name || `level ${i + 1}`, at: x.l.at, tokens: x.tokens, pct: window > 0 ? Math.round(x.tokens * 100 / window) : 0, words: wordsFor(i, rs.length) }))
+  return rs.map((x, i) => { const pct = window > 0 ? Math.round(x.tokens * 100 / window) : 0; return { name: x.l.name || `level ${i + 1}`, at: x.l.at, tokens: x.tokens, pct, words: wordsFor(i, rs.length), band: bandForPct(pct) } })
 }
 // Highest uncrossed level at or below `tokens` fires; it and every lower level are marked crossed. Keys are the `at` strings.
 export function crossing(rs: RLevel[], tokens: number, crossed: string[]): { fire: RLevel | null; crossed: string[] } {
@@ -91,55 +100,136 @@ export function nextText(rs: RLevel[], tokens: number): string {
   return n ? `next: ${n.name} at ${n.at.endsWith('%') ? `${n.at} (${fmt(n.tokens)})` : n.at}` : 'past all hints'
 }
 
+// ---- v0.6 pure helpers (unit-tested) ----
+export type Tone = 'dim' | 'warn' | 'urgent'
+// Index of the first level in the firm third (wordsFor third >= 1); n levels. -1 = no levels.
+export function firmFrom(n: number): number { if (n <= 0) return -1; if (n === 1) return 0; for (let i = 0; i < n; i++) if (Math.floor((i * 3) / n) >= 1) return i; return n - 1 }
+export function meterView(rs: RLevel[], tokens: number, window: number, queued: boolean): { text: string; tone: Tone } {
+  const pct = window ? Math.round((tokens * 100) / window) : 0
+  const n = rs.find(x => tokens < x.tokens)
+  // tone by absolute fill, matching the hint bands (soft/firm/urgent -> dim/warn/urgent); no levels keeps it dim
+  const tone: Tone = rs.length === 0 ? 'dim' : pct >= 70 ? 'urgent' : pct >= 40 ? 'warn' : 'dim'
+  const nx = rs.length ? (n ? ` · next ${n.pct}%` : ' · past hints') : ''
+  return { text: `ctx ${pct}%${nx}${queued ? ' · queued' : ''}`, tone }
+}
+export function wakeText(cycle: number, note: string, secs?: number): string {
+  const took = secs !== undefined && Number.isFinite(secs) ? ` The compaction took ${Math.max(0, Math.round(secs))} s.` : ''
+  return `[selfcompact wake, cycle ${cycle}] You just compacted yourself.${took} A background agent may still be running; its report will arrive as its own message. Your note to self, word for word: ${note}\nIf a message from the person arrived after the compaction, answer it first. Continue from it now: re-read your hand-off file if you keep one, then take the next step. If you are already working on it, ignore this wake. Do not compact again until you have done new work.`
+}
+// One decision for both paths (tool.run and turn.step): what fires now, and the state to store if it is delivered.
+export function evalHints(rs: RLevel[], tokens: number, h: { crossed: string[]; last: number; forced?: boolean; hardHinted?: boolean; win?: number }, hardTok: number, window = 0) {
+  const reset = tokens < h.last * 0.7 || (!!h.win && window > 0 && h.win !== window)   // a changed window re-resolves every percent level: start the crossed set over
+  const crossed = reset ? [] : h.crossed
+  const x = crossing(rs, tokens, crossed)
+  const past = Number.isFinite(hardTok) && tokens >= hardTok
+  const hardHinted = reset ? false : !!h.hardHinted
+  return { reset, crossed, forced: reset ? false : !!h.forced, hardHinted, fire: x.fire, nextCrossed: x.crossed, wantHard: past && !hardHinted }
+}
+
 const fmt = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`)
 export type Fired = { name: string; at: string; tokens: number; pct: number; t: number }
-export type HintsState = { crossed: string[]; last: number; forced?: boolean; hardHinted?: boolean; fired?: Fired[] }
+export type HintsState = { crossed: string[]; last: number; forced?: boolean; hardHinted?: boolean; fired?: Fired[]; win?: number }
 const MAX_FIRED = 50
-type Cfg = { levels: LevelIn[]; hard: string | null }
-const STORE_KEY = 'levels'
-async function getCfg($: any): Promise<Cfg> {
-  try {
-    const v: any = await $.store.get(STORE_KEY)
-    if (v && Array.isArray(v.levels) && v.levels.length) {
-      const levels = v.levels.filter((l: any) => l && parseAt(l.at)).map((l: any) => (l.name ? { name: String(l.name), at: String(l.at) } : { at: String(l.at) }))
-      if (levels.length) return { levels, hard: v.hard && parseAt(v.hard) ? String(v.hard) : (v.hard === null ? null : DEFAULT_HARD) }
-    }
-  } catch { /* store unreadable: defaults */ }
-  return { levels: DEFAULT_LEVELS.map(at => ({ at })), hard: DEFAULT_HARD }
+export const meterAtom = atom({ plugin: 'selfcompact', key: 'meter' } as const, { text: '', tone: 'dim' } as { text: string; tone: Tone })
+let staleUsage = false   // set when a compaction just ended: the first request after it may still report the old token count
+let chain: Promise<unknown> = Promise.resolve()
+function locked<T>(fn: () => Promise<T>): Promise<T> { const r = chain.then(fn, fn); chain = r.catch(() => undefined); return r }
+type Cfg = { levels: LevelIn[]; hard: string | null; off: boolean }
+export type SessionLevels = { levels: LevelIn[]; hard?: string | null; off?: boolean } | null
+export type UserCfg = { levels?: string; hard?: string; hints?: boolean }
+// Order: this session's own setting (/selfcompact levels ...) > the userConfig defaults > DEFAULT_*. Pure; unit-tested.
+export function resolveCfg(sess: SessionLevels | undefined, user: UserCfg): Cfg {
+  if (sess && sess.off) return { levels: [], hard: null, off: true }
+  const uLevels = String(user.levels ?? '').trim().split(/\s+/).filter(Boolean).map(a => parseAt(a)).filter((x): x is string => !!x).map(at => ({ at }))
+  const uHard = String(user.hard ?? '').trim()
+  const userHard: string | null = uHard === 'off' ? null : parseAt(uHard) ?? DEFAULT_HARD
+  if (user.hints === false && !sess) return { levels: [], hard: null, off: true }
+  const base = { levels: uLevels.length ? uLevels : DEFAULT_LEVELS.map(at => ({ at })), hard: userHard }
+  const hard = sess && sess.hard !== undefined ? sess.hard : base.hard
+  return { levels: sess && sess.levels.length ? sess.levels : base.levels, hard, off: false }
 }
-async function getHints($: any): Promise<HintsState> { return (((await $.state.get(HINTS)) as any)?.value as any) ?? { crossed: [], last: 0, fired: [] } }
-async function setHints($: any, crossed: string[], last: number, forced = false, fired?: Fired[], hardHinted?: boolean) { const o = await getHints($); await $.state.set(HINTS, { crossed, last, forced, hardHinted: hardHinted ?? (forced ? !!o.hardHinted : false), fired: fired ?? (o.fired ?? []) }) }
+let userCache: { t: number; v: UserCfg } | null = null
+async function getUserCfg($: any): Promise<UserCfg> {
+  if (userCache && Date.now() - userCache.t < 10_000) return userCache.v
+  const v: UserCfg = {}
+  try {
+    const rows: any[] = await $.config.list()
+    const f = (k: string) => rows.find(r => r.key === 'selfcompact.' + k)?.value
+    if (typeof f('levels') === 'string') v.levels = f('levels')
+    if (typeof f('hard') === 'string') v.hard = f('hard')
+    if (typeof f('hints') === 'boolean') v.hints = f('hints')
+  } catch { /* no config rows: defaults */ }
+  userCache = { t: Date.now(), v }; return v
+}
+async function getSessLevels($: any): Promise<SessionLevels> { try { return (((await $.state.get(LEVELS)) as any)?.value ?? null) as SessionLevels } catch { return null } }
+async function getCfg($: any): Promise<Cfg> { return resolveCfg(await getSessLevels($), await getUserCfg($)) }
+// every job/meta/hints write lasts with the conversation: a resume brings it back, /clear starts without it (so an old note is never pasted into a new conversation)
+async function putJob($: any, v: Job | null, opts: any = {}) { return $.state.set(JOB, v, { lasts: 'transcript', ...opts }) }
+async function putMeta($: any, v: Meta) { return $.state.set(META, v, { lasts: 'transcript' }) }
+async function putHints($: any, v: HintsState) { return $.state.set(HINTS, v, { lasts: 'transcript' }) }
+async function putLevels($: any, v: SessionLevels) { return $.state.set(LEVELS, v, { lasts: 'transcript' }) }
+async function getHints($: any): Promise<HintsState> { return await read($, hintsAtom) }
+async function setHints($: any, crossed: string[], last: number, forced = false, fired?: Fired[], hardHinted?: boolean, win?: number) { const o = await getHints($); await putHints($, { crossed, last, forced, hardHinted: hardHinted ?? (forced ? !!o.hardHinted : false), fired: fired ?? (o.fired ?? []), win: win ?? o.win }) }
+const jobAtom = atom(JOB, null as Job | null)
+const metaAtom = atom(META, { cycle: 0, delivered: 0, stamps: [] } as Meta)
+const hintsAtom = atom(HINTS, { crossed: [], last: 0, fired: [] } as HintsState)
 let queuedMirror = false
 let inFlight = false
+let userAborted = false   // Esc ended the last main turn: an asap job waits for the person's next turn instead of compacting under them
+const LEASE_MS = 60_000   // a 'compacting' job younger than this is another call in flight, not a lost one
+function later($: any, ms: number, fn: () => unknown) { $.clock.after(ms, () => { Promise.resolve().then(fn).catch(() => undefined) }) }
 let logN = 0
 
+// v0.6: the log dir comes from the session scratchpad ($.session.info().scratchpadDir), not a hard-coded path; no scratchpad = no log.
+let logDir: string | null = null
+async function getLogDir($: any): Promise<string | null> {
+  if (logDir) return logDir
+  try { const d = (await $.session.info()).scratchpadDir; if (d) logDir = `${d}/selfcompact-log` } catch { /* no scratchpad */ }
+  return logDir
+}
+let logSid = ''
 async function ev($: any, kind: string, data: any = {}) {
   const t = Date.now(); logN++
-  try { await $.fs.write(`${LOGDIR}/${t}-${String(logN).padStart(4, '0')}-${Math.random().toString(36).slice(2, 6)}-${kind}.json`, JSON.stringify({ t, kind, ...data })) } catch { /* logging never breaks */ }
+  try { const dir = await getLogDir($); if (!dir) return; await $.fs.write(`${dir}/${t}-${String(logN).padStart(4, '0')}-${Math.random().toString(36).slice(2, 6)}-${kind}.json`, JSON.stringify({ t, sid: logSid || (logSid = await sessionId($)), kind, ...data })) } catch { /* logging never breaks */ }
 }
-async function getJob($: any): Promise<Job | null> { return (((await $.state.get(JOB)) as any)?.value as Job | null | undefined) ?? null }
-async function getMeta($: any): Promise<Meta> { return (((await $.state.get(META)) as any)?.value as Meta | null | undefined) ?? { cycle: 0, delivered: 0, stamps: [] } }
+async function getJob($: any): Promise<Job | null> { return (await read($, jobAtom)) ?? null }
+async function getMeta($: any): Promise<Meta> { return await read($, metaAtom) }
 async function tokensNow($: any): Promise<number> { try { return ((await $.session.usage()).context.tokens as number) ?? 0 } catch { return 0 } }
-async function sessionId($: any): Promise<string> { try { return String((await $.session.info()).sessionId ?? '') } catch { return '' } }
-async function tell($: any, text: string) { try { await $.prompt.submit({ text, wait: false } as any) } catch (err) { await ev($, 'tell.fail', { msg: String((err as any)?.message ?? err).slice(0, 120) }) } }
+async function sessionId($: any): Promise<string> { try { return String(await $.session.id()) } catch { try { return String((await $.session.info()).sessionId ?? '') } catch { return '' } } }
+async function tell($: any, text: string): Promise<boolean> { try { await $.prompt.submit({ text, wait: false } as any); return true } catch (err) { await ev($, 'tell.fail', { msg: String((err as any)?.message ?? err).slice(0, 120) }); return false } }
 
 async function agentsRunning($: any): Promise<number> {
   try { return ((await $.agent.list()) as any[]).filter(a => a.status === 'running' || a.status === 'pending').length } catch { return 0 }
 }
 
 async function drop($: any, job: Job, why: string) {
-  await $.state.set(JOB, null); queuedMirror = false
+  await putJob($, null); queuedMirror = false
   await ev($, 'job.dropped', { cycle: job.cycle, why })
+  try { $.ui.toast(`selfcompact: compaction ${job.cycle} dropped: ${why}`.slice(0, 200), { timeoutMs: 8000 }) } catch { /* toast only */ }
   await tell($, `[selfcompact] Compaction cycle ${job.cycle} was dropped: ${why}. Your note is below, word for word, so it is not lost.\n${job.note}`)
 }
 
-async function wake($: any, job: Job) {
+async function wake($: any, job: Job, secs?: number, tokensAfter?: number) {
   const meta = await getMeta($)
-  if (meta.delivered >= job.cycle) { await ev($, 'wake.dedupe', { cycle: job.cycle }); await $.state.set(JOB, null); return }
-  await $.state.set(META, { ...meta, delivered: job.cycle })   // set before the call
-  await $.state.set(JOB, null); queuedMirror = false; await setHints($, [], 0)
+  if (meta.delivered >= job.cycle) { await ev($, 'wake.dedupe', { cycle: job.cycle }); await putJob($, null); return }
+  await putMeta($, { ...meta, delivered: job.cycle })   // set before the call (F4)
+  queuedMirror = false; await setHints($, [], 0)
   await ev($, 'wake.submit', { cycle: job.cycle })
-  await tell($, `[selfcompact wake, cycle ${job.cycle}] You just compacted yourself. A background agent may still be running; its report will arrive as its own message. Your note to self, word for word: ${job.note}\nIf a message from the person arrived after the compaction, answer it first. Continue from it now: re-read your hand-off file if you keep one, then take the next step. If you are already working on it, ignore this wake. Do not compact again until you have done new work.`)
+  try { $.ui.toast(`selfcompact: compacted${secs !== undefined ? ' in ' + Math.round(secs) + ' s' : ''}; continuing from the note`, { timeoutMs: 6000 }) } catch { /* toast only */ }
+  // v0.6: the note is also a named transcript row, so it survives a resume and the model can read it; the wake turn still repeats it.
+  try { await $.session.append({ message: { type: 'user', name: 'selfcompact.note', content: [{ type: 'text', text: `[selfcompact note, cycle ${job.cycle}] ${job.note}` }], data: { cycle: job.cycle } } }); await ev($, 'note.row', { cycle: job.cycle }) } catch (err) { await ev($, 'note.row.fail', { msg: String((err as any)?.message ?? err).slice(0, 120) }) }
+  // the job (with the note) stays in state until the wake submit resolved; one retry; a failure is logged and the note stays in the named row above
+  let ok = await tell($, wakeText(job.cycle, job.note, secs))
+  if (!ok) { await new Promise(r => setTimeout(r, 2000)); ok = await tell($, wakeText(job.cycle, job.note, secs)) }
+  if (!ok) await ev($, 'wake.fail', { cycle: job.cycle })
+  await putJob($, null)
+  // Right after a compaction $.session.usage() can still report the PRE-compaction token count
+  // (the staleUsage window), which made the meter disagree with Claude's live status line
+  // (owner 12-04 call turn 250). Set the meter from the compaction's known tokensAfter instead;
+  // the window is constant, so only the count needs the fresh value.
+  if (typeof tokensAfter === 'number' && Number.isFinite(tokensAfter)) {
+    try { const { context } = await $.session.usage(); const c = await getCfg($); await setMeter($, c.off ? [] : resolveLevels(c.levels, context.window), tokensAfter, context.window) } catch { await refreshMeter($) }
+  } else await refreshMeter($)
 }
 
 async function tryCompact($: any) {
@@ -150,27 +240,32 @@ async function tryCompact($: any) {
   try {
     if (job.when === 'after_agents') { const n = await agentsRunning($); if (n > 0) { await ev($, 'compact.wait_agents', { cycle: job.cycle, n }); return } }
     const tokensBefore = await tokensNow($)
-    await $.state.set(JOB, { ...job, phase: 'compacting', tokensBefore })
+    const cur: any = await $.state.get(JOB)   // compare-and-set: only one instance moves queued -> compacting
+    const lease: any = await putJob($, { ...job, phase: 'compacting', tokensBefore, compactingSince: Date.now() }, { ifVersion: cur?.version ?? 0 })
+    if (lease && lease.isSet === false) { await ev($, 'compact.lease.lost', { cycle: job.cycle }); return }
     await ev($, 'compact.call', { cycle: job.cycle, tokensBefore, noteLen: job.note.length })
+    const tCompact = Date.now()
     const r: any = await $.session.compact({ instructions: BASE + ' Note to self: ' + job.note + '\n' + NOTE_RULE } as any)
+    const secs = (Date.now() - tCompact) / 1000
     if (r?.skip) {
       const skips = job.skips + 1
       await ev($, 'compact.skip', { cycle: job.cycle, skips, why: String(r.skip).slice(0, 120) })
       if (skips >= MAX_SKIPS) { await drop($, job, 'the compaction was vetoed ' + skips + ' times: ' + String(r.skip).slice(0, 100)); return }
-      await $.state.set(JOB, { ...job, phase: 'queued', skips })
-      $.clock.after(AFTER_MS, () => onIdle($))
+      await putJob($, { ...job, phase: 'queued', skips })
+      later($, AFTER_MS, () => onIdle($))
       return
     }
-    await ev($, 'compact.ok', { cycle: job.cycle, before: r?.tokensBefore, after: r?.tokensAfter })
-    await wake($, job)
+    staleUsage = true
+    await ev($, 'compact.ok', { cycle: job.cycle, before: r?.tokensBefore, after: r?.tokensAfter, secs })
+    await wake($, job, secs, typeof r?.tokensAfter === 'number' ? r.tokensAfter : undefined)
   } catch (err) {
     const m = String((err as any)?.message ?? err)
     await ev($, 'compact.error', { cycle: job.cycle, msg: m.slice(0, 160) })
     if (/not enough messages/i.test(m)) { await drop($, job, 'there are not enough messages to compact yet'); return }
-    if (/a turn is (running|in flight)/i.test(m)) { await $.state.set(JOB, { ...job, phase: 'queued' }); await ev($, 'compact.busy', { cycle: job.cycle }); return }   // idle blip before a queued prompt (E11): wait for the next idle, not a failure
+    if (/a turn is (running|in flight)/i.test(m)) { await putJob($, { ...job, phase: 'queued' }); await ev($, 'compact.busy', { cycle: job.cycle }); return }   // idle blip before a queued prompt (E11): wait for the next idle, not a failure
     const skips = job.skips + 1
     if (skips >= MAX_SKIPS) { await drop($, job, 'the compaction failed ' + skips + ' times: ' + m.slice(0, 100)); return }
-    await $.state.set(JOB, { ...job, phase: 'queued', skips })
+    await putJob($, { ...job, phase: 'queued', skips })
   } finally { inFlight = false }
 }
 
@@ -180,14 +275,14 @@ async function recover($: any, job: Job) {
   const before = job.tokensBefore ?? 0
   await ev($, 'recover.check', { cycle: job.cycle, tokens, before })
   if (before > 0 && tokens < 0.7 * before) { await wake($, job); return }
-  await $.state.set(JOB, { ...job, phase: 'queued', skips: job.skips + 1 })
+  await putJob($, { ...job, phase: 'queued', skips: job.skips + 1 })
   await tryCompact($)
 }
 
 // asap path: main agent's turn.complete. Kept apart from idle so 'idle' jobs never start here.
 async function maybeForce($: any) {
   try {
-    const c = await getCfg($); if (!c.hard) return
+    const c = await getCfg($); if (c.off || !c.hard) return
     const { context } = await $.session.usage()
     const tokens = context.tokens ?? 0, hardTok = atTokens(c.hard, context.window)
     const h = await getHints($)
@@ -204,6 +299,7 @@ async function onTurnEnd($: any, agentId: any) {
   if (!job || job.phase !== 'queued') return
   if (job.when === 'idle') return
   if (job.when === 'asap' && agentId !== undefined) return
+  if (job.when === 'asap' && userAborted) { await ev($, 'turn.end.skip', { cycle: job.cycle, why: 'the person interrupted the turn' }); return }
   await ev($, 'turn.end.try', { cycle: job.cycle, when: job.when, agent: String(agentId ?? '') })
   await tryCompact($)
 }
@@ -212,14 +308,18 @@ async function onIdle($: any) {
   if (inFlight) return
   const job = await getJob($)
   if (!job) return
+  if (job.phase === 'queued' && job.when === 'asap' && userAborted) return   // Esc: wait for the next finished turn
   if (job.phase === 'queued') await tryCompact($)
-  else if (job.phase === 'compacting') await recover($, job)
+  else if (job.phase === 'compacting') {
+    if (Date.now() - (job.compactingSince ?? 0) < LEASE_MS) { await ev($, 'recover.wait', { cycle: job.cycle }); later($, LEASE_MS + 1000, () => onIdle($)); return }
+    await recover($, job)
+  }
 }
 
 async function deadline($: any, cycle: number) {
   const job = await getJob($)
   if (!job || job.cycle !== cycle || job.phase !== 'queued' || job.noticed) return
-  await $.state.set(JOB, { ...job, noticed: true })
+  await putJob($, { ...job, noticed: true })
   const min = Math.round((Date.now() - job.at) / 60000)
   await ev($, 'deadline.notice', { cycle, min })
   await tell($, `[selfcompact] compaction still waiting: no idle moment for ${min} min; your note is saved. It runs at the next idle moment.`)
@@ -227,22 +327,66 @@ async function deadline($: any, cycle: number) {
 
 function armDeadline($: any, job: Job) {
   const left = Math.max(0, job.at + DEADLINE_MS - Date.now())
-  $.clock.after(left, () => deadline($, job.cycle))
+  later($, left, () => deadline($, job.cycle))
 }
 
-function hintText(l: RLevel, tokens: number, window: number): string {
+// Hint wording by band (owner 12-04 08:23: more enticing, still honest). soft = light nudge; firm = recommend now and name the cost of waiting; urgent = strongly urge, say how close the forced compaction is (only when a hard line is set).
+const HOW = 'To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks).'
+export function softText(head: string): string {
+  return `${head} There is still room. This is a hint, not a rule. Weigh it against your current work: name what you are doing now and what a compact now would lose (for example a test run in the middle, output you still need). Ask yourself: is a yes-or-no choice right here, or does the work decide the moment? ${HOW} Otherwise carry on.`
+}
+export function firmText(head: string): string {
+  return `${head} I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. ${HOW}`
+}
+export function urgentText(head: string, tokens: number, hardTok: number): string {
+  const close = Number.isFinite(hardTok) && hardTok > tokens ? `The forced-compaction line is ${fmt(hardTok - tokens)} tokens away (at ${fmt(hardTok)}); past it the mod compacts for you with an automatic note, and that loses more than a note you write.` : Number.isFinite(hardTok) ? 'You are at the forced-compaction line: the mod compacts for you at the end of this turn with an automatic note.' : 'No forced compaction is set, but the window is nearly full and every step makes the summary bigger.'
+  return `${head} I strongly urge you to compact now. ${close} It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. ${HOW}`
+}
+export function hintText(l: RLevel, tokens: number, window: number, hardTok = NaN): string {
   const pct = window ? Math.round((tokens * 100) / window) : 0
-  return [
-    `[selfcompact hint: ${l.name}] Context ${fmt(tokens)} of ${fmt(window)} (${pct}%): ${l.words}.`,
-    'This is a hint, not a rule. Weigh it against your current work: name what you are doing now and what a compact now would lose (for example a test run in the middle, output you still need).',
-    'Ask yourself: is a yes-or-no choice right here, or does the work decide the moment?',
-    'When you decide to compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). Otherwise carry on.',
-  ].join(' ')
+  const head = `[selfcompact hint: ${l.name}] Context ${fmt(tokens)} of ${fmt(window)} (${pct}%).`
+  return l.band === 'urgent' ? urgentText(head, tokens, hardTok) : l.band === 'firm' ? firmText(head) : softText(head)
 }
 function status(rs: RLevel[], tokens: number, window: number, hard: string | null) {
   const pct = window ? Math.round((tokens * 100) / window) : 0
   const h = hard ? atTokens(hard, window) : NaN
   return `ctx ${fmt(tokens)}/${fmt(window)} (${pct}%) · ${nextText(rs, tokens)}` + (Number.isFinite(h) ? ` · hard ${fmt(h)}` : '') + (queuedMirror ? ' · compact queued' : '')
+}
+
+type Via = { main: boolean; deliverable: boolean; via: 'tool' | 'step'; deliver?: (txt: string) => Promise<void> }
+// The one hint check for both paths. Serialized, so a level fires once whichever path sees it first. Returns the hint text when it was delivered (the tool path puts it in the result's context; the step path's `deliver` already stored it as a row).
+async function checkHints($: any, v: Via): Promise<string | null> {
+  return locked(async () => {
+    const { context } = await $.session.usage()
+    const tokens = context.tokens ?? 0, window = context.window
+    const c = await getCfg($), rs = resolveLevels(c.levels, window)
+    const h = await getHints($)
+    if (c.off) { await setMeter($, [], tokens, window); return null }
+    const hardTok = c.hard ? atTokens(c.hard, window) : NaN
+    const d = evalHints(rs, tokens, h, hardTok, window)
+    await setMeter($, rs, tokens, window)
+    await ev($, 'hint.check', { via: v.via, main: v.main, tokens, fire: d.fire?.name ?? null, deliverable: v.deliverable })
+    let fired = h.fired ?? []
+    if (v.deliverable && v.main && (d.fire || d.wantHard)) {
+      let txt = d.fire ? hintText(d.fire, tokens, window, hardTok) : ''
+      if (d.wantHard) txt += (txt ? ' ' : `[selfcompact hint: hard line] Context ${fmt(tokens)} of ${fmt(window)}. `) + `This is the last level (hard ${c.hard}): if you have not called self_compact by the end of this turn, the mod queues a compaction itself with an automatic note. Write your own note now to keep control.`
+      if (v.deliver) { try { await v.deliver(txt) } catch (err) { await ev($, 'hint.pending', { level: d.fire?.name, tokens, why: 'deliver failed: ' + String((err as any)?.message ?? err).slice(0, 80) }); return null } }
+      // mark and log ONLY when the hint really goes out
+      if (d.fire) { const f = { name: d.fire.name, at: d.fire.at, tokens, pct: window ? Math.round(tokens * 100 / window) : 0, t: Date.now() }; fired = [...fired, f].slice(-MAX_FIRED); await ev($, 'hint.fired', { level: f.name, at: f.at, tokens, percent: f.pct, time: f.t, via: v.via }) }
+      await setHints($, d.nextCrossed, tokens, d.forced, fired, d.wantHard ? true : d.hardHinted, window)
+      return txt
+    }
+    if (d.fire && !(v.deliverable && v.main)) await ev($, 'hint.pending', { level: d.fire.name, tokens, via: v.via, why: !v.main ? 'subagent' : staleUsage ? 'usage stale after compaction' : 'no result or denied' })
+    if (d.reset || tokens !== h.last) await setHints($, d.crossed, tokens, d.forced, fired, d.hardHinted, window)
+    return null
+  })
+}
+async function setMeter($: any, rs: RLevel[], tokens: number, window: number) {
+  try { const m = meterView(rs, tokens, window, queuedMirror); await update($, meterAtom, () => m); $.ui.invalidate('ui.render') } catch { /* the meter never breaks a turn */ }
+}
+
+async function refreshMeter($: any) {
+  try { const { context } = await $.session.usage(); const c = await getCfg($); await setMeter($, c.off ? [] : resolveLevels(c.levels, context.window), context.tokens ?? 0, context.window) } catch { /* meter only */ }
 }
 
 function parseWhen(w: any): When { const x = String(w ?? '').trim().toLowerCase(); return x === 'idle' || x === 'after_agents' ? x : 'asap' }
@@ -252,20 +396,22 @@ async function queueJob($: any, noteIn: string, whenIn?: any): Promise<string> {
   const note = (noteIn.trim() || '(no note)').slice(0, NOTE_CAP)
   const old = await getJob($)
   if (old?.phase === 'compacting') return 'A compaction is already running. Finish your reply.'
-  if (old) { await $.state.set(JOB, { ...old, note, when }); await ev($, 'job.note.replaced', { cycle: old.cycle, noteLen: note.length }); return 'Compaction was already queued; your note is replaced. Finish your reply.' }
+  if (old) { await putJob($, { ...old, note, when }); await ev($, 'job.note.replaced', { cycle: old.cycle, noteLen: note.length }); return 'Compaction was already queued; your note is replaced. Finish your reply.' }
   const meta = await getMeta($)
   const hour = meta.stamps.filter(t => Date.now() - t < 3_600_000)
-  if (hour.length >= MAX_PER_HOUR) { await ev($, 'job.refused.cap', { n: hour.length }); return `Refused: ${MAX_PER_HOUR} self-compactions in the last hour already. Work on, and compact later.` }
+  if (hour.length >= MAX_PER_HOUR) { await ev($, 'job.refused.cap', { n: hour.length }); try { $.ui.toast(`selfcompact: refused, ${MAX_PER_HOUR} compactions in the last hour`, { timeoutMs: 8000 }) } catch { /* toast only */ } return `Refused: ${MAX_PER_HOUR} self-compactions in the last hour already. Work on, and compact later.` }
   const cycle = meta.cycle + 1
-  await $.state.set(META, { ...meta, cycle, stamps: [...hour, Date.now()] })
+  await putMeta($, { ...meta, cycle, stamps: [...hour, Date.now()] })
   const job: Job = { cycle, note, phase: 'queued', at: Date.now(), sessionId: await sessionId($), skips: 0, when }
-  await $.state.set(JOB, job); queuedMirror = true
+  await putJob($, job); queuedMirror = true
   await ev($, 'job.queued', { cycle, noteLen: note.length, when })
+  try { $.ui.toast(`selfcompact: compaction queued (${when}); runs after this turn`, { timeoutMs: 5000 }) } catch { /* toast only */ }
   armDeadline($, job)
   return `Compaction queued (when: ${when}). ` + (when === 'idle' ? 'It starts at the next idle moment, after you end this turn' : when === 'after_agents' ? 'It starts after you end this turn, once no background agent is running' : 'It starts about 2 s after you end this turn, even if a background agent still runs') + '; you will be woken with your note right after. Finish your reply.'
 }
 
 export const register: Register = on => {
+  registerMeter(on)
   on('session.start', async ($, e, next) => {
     const r = await next(e)
     await $.tool.register({
@@ -276,14 +422,15 @@ export const register: Register = on => {
     await $.tool.register({ name: 'selfcompact_status', description: 'Check your context alerts: context tokens and percent, every hint level with percent and tokens, which hints already fired (time and tokens), the next level, the hard limit, and any queued compaction. Read-only; no inputs.', inputSchema: { type: 'object', properties: {} } })
     await $.command.register({ name: 'selfcompact', description: 'Show context use and hint levels; "/selfcompact now <note>" queues a compaction; "/selfcompact levels 40% 180k 80% [hard 90%|off]" sets any number of levels (tokens or %)', argumentHint: '[now <note> | levels <at>... ]' })
     const job = await getJob($)
-    await ev($, 'session.start', { phase: job?.phase ?? 'none', source: String((e as any).source ?? (e as any).reason ?? '') })
+    await ev($, 'session.start', { sid: await sessionId($), phase: job?.phase ?? 'none', source: String((e as any).source ?? (e as any).reason ?? '') })
     if (job) {
       queuedMirror = true
       if (job.phase === 'queued') armDeadline($, job)
       let idle = false
       try { idle = (await $.session.info()).state?.status === 'idle' } catch { /* unknown */ }
-      if (idle) $.clock.after(0, () => onIdle($))   // a reload while idle raises no idle event
+      if (idle) later($, 0, () => onIdle($))   // a reload while idle raises no idle event
     }
+    await refreshMeter($)   // show the live meter from the first turn, not a blank cell until the first hint check
     return r
   })
 
@@ -301,64 +448,61 @@ export const register: Register = on => {
     } catch (err) { return { result: 'selfcompact_status failed: ' + String((err as any)?.message ?? err).slice(0, 120) } as any }
   }).catch(() => ({ result: 'selfcompact_status failed inside the mod.' } as any))
 
+  // Path 1 (v0.5): after a main-agent tool result, the hint rides on the result's context.
   on('tool.run', async ($, e, next) => {
     const r: any = await next(e)
     try {
-      const { context } = await $.session.usage()
-      const tokens = context.tokens ?? 0, window = context.window
-      const c = await getCfg($), rs = resolveLevels(c.levels, window)
-      const h = await getHints($)
-      const reset = tokens < h.last * 0.7
-      const crossed = reset ? [] : h.crossed
-      const hardTok = c.hard ? atTokens(c.hard, window) : NaN
-      const forced = reset ? false : !!h.forced
-      const hardHinted = reset ? false : !!h.hardHinted
-      $.ui.status(status(rs, tokens, window, c.hard))
-      const main = (e as any).agentId === undefined   // a hint given inside a subagent's context is lost to the main agent 
-      const x = crossing(rs, tokens, crossed)
-      const past = Number.isFinite(hardTok) && tokens >= hardTok
-      const wantHard = past && !hardHinted
-      const deliverable = main && !!r && r.deny === undefined
-      let fired = h.fired ?? [], nextCrossed = crossed, nextHard = hardHinted
-      if (deliverable && (x.fire || wantHard)) {
-        // mark and log ONLY when the hint really goes out; otherwise it stays pending for the next main-agent tool result
-        nextCrossed = x.crossed; if (wantHard) nextHard = true
-        if (x.fire) { const f = { name: x.fire.name, at: x.fire.at, tokens, pct: window ? Math.round(tokens * 100 / window) : 0, t: Date.now() }; fired = [...fired, f].slice(-MAX_FIRED); await ev($, 'hint.fired', { level: f.name, at: f.at, tokens, percent: f.pct, time: f.t }) }
-        let txt = x.fire ? hintText(x.fire, tokens, window) : ''
-        if (wantHard) txt += (txt ? ' ' : `[selfcompact hint: hard line] Context ${fmt(tokens)} of ${fmt(window)}. `) + `This is the last level (hard ${c.hard}): if you have not called self_compact by the end of this turn, the mod queues a compaction itself with an automatic note. Write your own note now to keep control.`
-        await setHints($, nextCrossed, tokens, forced, fired, nextHard)
-        return { ...r, context: [...(r.context ?? []), txt] }
-      }
-      if (x.fire && !deliverable) await ev($, 'hint.pending', { level: x.fire.name, tokens, why: !main ? 'subagent tool' : !r ? 'no result' : 'denied' })
-      if (reset || tokens !== h.last) await setHints($, crossed, tokens, forced, fired, hardHinted)
+      staleUsage = false   // a tool ran, so a response (with fresh usage) came before it
+      const txt = await checkHints($, { main: (e as any).agentId === undefined, deliverable: !!r && r.deny === undefined, via: 'tool' })
+      if (txt) return { ...r, context: [...(r.context ?? []), txt] }
     } catch { /* a hint is never worth breaking a tool call */ }
     return r
   }).catch(($, e, next) => next(e))
+
+  // Path 2 (v0.6): every MAIN-agent model request. Covers a stretch without a tool call. The hint is one named user row, appended before the request goes out; a subagent's request never consumes a level.
+  on('turn.step', async function* ($, e, next) {
+    try {
+      if ((e as any).agentId === undefined) {
+        await checkHints($, { main: true, deliverable: !staleUsage, via: 'step', deliver: async txt => { const r: any = await $.session.append({ message: { type: 'user', name: 'selfcompact.hint', content: [{ type: 'text', text: txt }] } }); if (r?.deny) throw new Error('append denied: ' + String(r.deny).slice(0, 80)) } })
+      }
+    } catch (err) { await ev($, 'hint.step.fail', { msg: String((err as any)?.message ?? err).slice(0, 120) }) }
+    return yield* next(e)
+  })
 
   // asap / after_agents trigger: a turn.complete. $.clock.after: never compact inline in the hook; one try per event.
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
     const agentId = (e as any).agentId
-    $.clock.after(AFTER_MS, () => onTurnEnd($, agentId))
+    if (agentId === undefined) userAborted = !!(e as any).isAborted || ((e as any).reason !== undefined && (e as any).reason !== 'answer')
+    if (agentId === undefined) { staleUsage = false; locked(() => refreshMeter($)) }
+    later($, AFTER_MS, () => onTurnEnd($, agentId))
     return r
   }).catch(($, e, next) => next(e))
 
   // Idle trigger (when idle, and the second path for the others).
-  // (v0.3 comment:) Idle is the only compaction trigger. $.clock.after(0): never compact inline in the hook.
+  // (v0.3 comment:) Idle is the only compaction trigger. later($, 0): never compact inline in the hook.
   on('session.state', async ($, e, next) => {
     const r = await next(e)
-    if ((e as any).status === 'idle') $.clock.after(0, () => onIdle($))
+    if ((e as any).status === 'idle') later($, 0, () => onIdle($))
     return r
-  })
+  }).catch(($, e, next) => next(e))
 
-  // For /compact and engine auto-compaction only (a plugin's own call does not fire this hook).
+  // /clear, /resume, a rewind: the conversation is swapped. State written with lasts:'transcript' follows the conversation, so only the module's own mirrors are reset here.
+  on('session.load', async ($, e, next) => {
+    const r: any = await next(e)
+    if (!r?.skip) { queuedMirror = false; userAborted = false; staleUsage = false; logSid = ''; later($, 0, async () => { queuedMirror = !!(await getJob($)); await refreshMeter($) }) }
+    return r
+  }).catch(($, e, next) => next(e))
+
+  // For /compact and engine auto-compaction only (a plugin's own call does not fire this hook, E2).
   on('session.compact', async ($, e, next) => {
     const trig = (e as any).trigger
     if (e.agentId || (trig !== 'manual' && trig !== 'auto')) return next(e)
     const job = await getJob($)
     if (!job || job.phase !== 'queued') return next(e)
     const r: any = await next({ ...e, instructions: [e.instructions, BASE, 'Note to self: ' + job.note, NOTE_RULE].filter(Boolean).join('\n') })
-    if (!r?.skip) $.clock.after(0, async () => { await ev($, 'compact.other', { trig, cycle: job.cycle }); await wake($, job) })
+    if (!r?.skip) staleUsage = true
+    if (!r?.skip) later($, 0, async () => { await ev($, 'compact.other', { trig, cycle: job.cycle }); await wake($, job) })
     return r
   }).catch(async ($, e, next) => next(e))
 
@@ -366,12 +510,16 @@ export const register: Register = on => {
     const args = String((e as any).args ?? '').trim().split(/\s+/).filter(Boolean)
     if (args[0] === 'now') return { text: await queueJob($, args.slice(1).join(' ') || '(compact asked by a person)') }
     let err = ''
-    if (args[0] === 'levels' && args.length > 1) {
+    if (args[0] === 'levels' && (args[1] === 'off' || args[1] === 'default') && args.length === 2) {
+      await putLevels($, args[1] === 'off' ? { levels: [], hard: null, off: true } : null)   // this session only
+      await setHints($, [], (await getHints($)).last)
+      err = args[1] === 'off' ? 'Hints and the forced compaction are off for this session. /selfcompact levels default turns them on.\n' : 'This session now uses the default levels.\n'
+    } else if (args[0] === 'levels' && args.length > 1) {
       const p = parseLevelArgs(args.slice(1))
-      if (!p || (!p.levels.length && p.hard === undefined)) err = 'Could not read that. Use e.g. /selfcompact levels 40% 180k 80% [hard 90%|off]; a level is a number with k, m or %.\n'
+      if (!p || (!p.levels.length && p.hard === undefined)) err = 'Could not read that. Use e.g. /selfcompact levels 40% 180k 80% [hard 90%|off], /selfcompact levels off, /selfcompact levels default; a level is a number with k, m or %.\n'
       else {
         const old = await getCfg($)
-        await $.store.set(STORE_KEY, { levels: p.levels.length ? p.levels : old.levels, hard: p.hard === undefined ? old.hard : p.hard })
+        await putLevels($, { levels: p.levels.length ? p.levels : old.levels, hard: p.hard === undefined ? old.hard : p.hard })   // THIS session only (v0.5 wrote the plugin-wide store)
         await setHints($, [], (await getHints($)).last)
       }
     }
@@ -379,6 +527,7 @@ export const register: Register = on => {
     const meta = await getMeta($)
     const c = await getCfg($), rs = resolveLevels(c.levels, context.window)
     const list = rs.map(l => `${l.name} ${l.at.endsWith('%') ? `${l.at} = ${fmt(l.tokens)}` : `${fmt(l.tokens)} = ${l.pct}%`}`).join(', ')
+    if (c.off) return { text: `${err}selfcompact: hints off for this session; context ${fmt(context.tokens ?? 0)}/${fmt(context.window)}; cycles: ${meta.cycle}` }
     return { text: `${err}${status(rs, context.tokens ?? 0, context.window, c.hard)}\nlevels: ${list}; hard ${c.hard ?? 'off'}; cycles: ${meta.cycle}` }
-  })
+  }).catch(() => ({ text: 'selfcompact: the command failed inside the mod' } as any))
 }

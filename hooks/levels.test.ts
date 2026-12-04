@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { DEFAULT_LEVELS, DEFAULT_HARD, wordsFor, shouldForce, FORCED_NOTE, statusReport, parseAt, atTokens, resolveLevels, crossing, parseLevelArgs, nextText } from './register'
+import { DEFAULT_LEVELS, DEFAULT_HARD, wordsFor, shouldForce, FORCED_NOTE, statusReport, parseAt, atTokens, resolveLevels, crossing, parseLevelArgs, nextText, firmFrom, meterView, wakeText, evalHints, resolveCfg, softText, firmText, urgentText, hintText } from './register'
 
 const W = 1_000_000
 test('parseAt accepts k, m, %, plain; rejects junk', async () => {
@@ -50,7 +50,7 @@ test('nextText: percent shows tokens, tokens shows at, past all', async () => {
   expect(nextText(rs, 650_000)).toBe('next: level 3 at 700k')
   expect(nextText(rs, 900_000)).toBe('past all hints')
 })
-test('defaults: the 14 levels and hard 90%', async () => {
+test('defaults: his 14 levels and hard 90%', async () => {
   expect(DEFAULT_LEVELS.join(' ')).toBe('27% 34% 42% 50% 55% 60% 65% 70% 78% 80% 82% 84% 86% 90%')
   expect(DEFAULT_HARD).toBe('90%')
   const r = resolveLevels(DEFAULT_LEVELS.map(at => ({ at })), W)
@@ -82,4 +82,76 @@ test('statusReport lists tokens, levels, fired, next, hard, job', async () => {
   expect(txt).toContain('Hard limit: 90% = 900000 tokens'); expect(txt).toContain('Queued job: cycle 2, phase queued, when asap.')
   const none = statusReport({ tokens: 950_000, window: W, levels, fired: [], hard: null, job: null, now: t })
   expect(none).toContain('Hints fired: none yet.'); expect(none).toContain('Next level: none'); expect(none).toContain('Hard limit: off.'); expect(none).toContain('Queued job: none.')
+})
+
+test('firmFrom: first level of the firm third', async () => {
+  expect(firmFrom(0)).toBe(-1); expect(firmFrom(1)).toBe(0); expect(firmFrom(3)).toBe(1); expect(firmFrom(14)).toBe(5); expect(firmFrom(2)).toBe(1)
+})
+test('meterView: text, next level, tone dim -> warn -> urgent by absolute fill, queued, no levels', async () => {
+  const rs = resolveLevels(DEFAULT_LEVELS.map(at => ({ at })), W)
+  expect(meterView(rs, 340_000, W, false)).toEqual({ text: 'ctx 34% · next 42%', tone: 'dim' })   // 34% < 40% = dim
+  expect(meterView(rs, 390_000, W, false).tone).toBe('dim')                                        // 39% still dim
+  expect(meterView(rs, 420_000, W, false).tone).toBe('warn')                                       // 42% opens the firm band
+  expect(meterView(rs, 690_000, W, false).tone).toBe('warn')                                       // 69% still firm
+  expect(meterView(rs, 700_000, W, false).tone).toBe('urgent')                                     // 70% opens the urgent band
+  expect(meterView(rs, 950_000, W, true)).toEqual({ text: 'ctx 95% · past hints · queued', tone: 'urgent' })
+  expect(meterView([], 100_000, W, false)).toEqual({ text: 'ctx 10%', tone: 'dim' })
+  expect(meterView(rs, 10, 0, false).text).toContain('ctx 0%')
+})
+test('wakeText: note word for word, seconds only when known', async () => {
+  const a = wakeText(2, 'the note', 12.4)
+  expect(a).toContain('[selfcompact wake, cycle 2]'); expect(a).toContain('The compaction took 12 s.'); expect(a).toContain('word for word: the note')
+  expect(wakeText(2, 'n')).not.toContain('took'); expect(wakeText(2, 'n', NaN)).not.toContain('took')
+})
+test('evalHints: fires once, no double fire from a second path, subagent state untouched, reset after compaction', async () => {
+  const rs = resolveLevels([{ at: '40%' }, { at: '60%' }, { at: '80%' }], W)
+  let d = evalHints(rs, 450_000, { crossed: [], last: 0 }, NaN)
+  expect(d.fire!.at).toBe('40%'); expect(d.nextCrossed).toEqual(['40%'])
+  d = evalHints(rs, 460_000, { crossed: d.nextCrossed, last: 450_000 }, NaN)   // the second path sees the same crossed set
+  expect(d.fire).toBe(null)
+  d = evalHints(rs, 100_000, { crossed: ['40%'], last: 460_000 }, NaN)        // compaction: below 70% of last = reset
+  expect(d.reset).toBe(true); expect(d.crossed).toEqual([])
+  d = evalHints(rs, 950_000, { crossed: ['40%', '60%', '80%'], last: 900_000 }, 900_000)
+  expect(d.fire).toBe(null); expect(d.wantHard).toBe(true)
+  d = evalHints(rs, 950_000, { crossed: ['40%', '60%', '80%'], last: 900_000, hardHinted: true }, 900_000)
+  expect(d.wantHard).toBe(false)
+})
+
+test('resolveCfg: session setting > userConfig > defaults; off; default', async () => {
+  const dflt = DEFAULT_LEVELS.map(at => ({ at }))
+  expect(resolveCfg(null, {})).toEqual({ levels: dflt, hard: '90%', off: false })
+  expect(resolveCfg(null, { levels: '40% 180k', hard: 'off' })).toEqual({ levels: [{ at: '40%' }, { at: '180k' }], hard: null, off: false })
+  expect(resolveCfg(null, { levels: 'junk', hard: 'x' })).toEqual({ levels: dflt, hard: '90%', off: false })
+  expect(resolveCfg({ levels: [{ at: '1%' }] }, { levels: '40%' })).toEqual({ levels: [{ at: '1%' }], hard: '90%', off: false })   // one session's levels never touch another: the other passes null
+  expect(resolveCfg({ levels: [{ at: '1%' }], hard: null }, {}).hard).toBe(null)
+  expect(resolveCfg({ levels: [], hard: null, off: true }, { levels: '40%' }).off).toBe(true)
+  expect(resolveCfg(null, { hints: false })).toEqual({ levels: [], hard: null, off: true })
+  expect(resolveCfg({ levels: [{ at: '2%' }] }, { hints: false }).off).toBe(false)   // a session's own levels win over the global off
+  expect(resolveCfg(null, { levels: '40%' }).levels).toEqual([{ at: '40%' }])
+})
+test('evalHints: a changed window starts the crossed set over', async () => {
+  const rs = resolveLevels([{ at: '10%' }, { at: '20%' }], 1_000_000)
+  const d = evalHints(rs, 250_000, { crossed: ['10%', '20%'], last: 250_000, win: 200_000 }, NaN, 1_000_000)
+  expect(d.reset).toBe(true); expect(d.crossed).toEqual([]); expect(d.fire!.at).toBe('20%')
+  const e = evalHints(rs, 250_000, { crossed: ['10%', '20%'], last: 250_000, win: 1_000_000 }, NaN, 1_000_000)
+  expect(e.reset).toBe(false); expect(e.fire).toBe(null)
+})
+
+test('hint wording by band: soft nudge, firm recommends and names the cost, urgent urges and names the forced line; all stay hints', async () => {
+  const rs = resolveLevels(DEFAULT_LEVELS.map(at => ({ at })), W)
+  // bands follow absolute fill: soft < 40%, firm 40-70%, urgent >= 70% (his levels 27 34 42 50 55 60 65 70 78 80 82 84 86 90)
+  expect(rs[0]!.band).toBe('soft'); expect(rs[1]!.band).toBe('soft')          // 27%, 34%
+  expect(rs[2]!.band).toBe('firm'); expect(rs[6]!.band).toBe('firm')          // 42% .. 65%
+  expect(rs[7]!.band).toBe('urgent'); expect(rs[13]!.band).toBe('urgent')     // 70% .. 90%
+  expect(resolveLevels([{ at: '50%' }], W)[0]!.band).toBe('firm')
+  const soft = hintText(rs[0]!, 270_000, W, 900_000), firm = hintText(rs[6]!, 650_000, W, 900_000), urg = hintText(rs[11]!, 840_000, W, 900_000)
+  expect(soft).toContain('still room'); expect(soft).toContain('not a rule'); expect(soft).not.toContain('recommend'); expect(soft).not.toContain('forced')
+  expect(firm).toContain('I recommend compacting now'); expect(firm).toContain('forced later interrupts your work'); expect(firm).toContain('bigger summary that loses more detail')
+  expect(firm).toContain('weigh it against your current work'); expect(firm).not.toContain('strongly')
+  expect(urg).toContain('I strongly urge you to compact now'); expect(urg).toContain('60k tokens away (at 900k)'); expect(urg).toContain('still a hint')
+  for (const x of [soft, firm, urg]) expect(x).toContain('self_compact')
+  expect(urgentText('H', 950_000, 900_000)).toContain('at the forced-compaction line')
+  expect(urgentText('H', 950_000, NaN)).toContain('No forced compaction is set')   // honest when the hard line is off
+  expect(urgentText('H', 950_000, NaN)).not.toContain('tokens away')
+  expect(firmText('H').length).toBeLessThan(700); expect(urgentText('H', 1, 2).length).toBeLessThan(700)
 })
