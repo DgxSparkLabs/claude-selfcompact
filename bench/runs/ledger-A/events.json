@@ -1,0 +1,208 @@
+[
+ {
+  "t": 5.5,
+  "kind": "start",
+  "arm": "A",
+  "window": 200000,
+  "model": "claude-haiku-4-5",
+  "sid": "6a03d2c0-72e1-4df4-a696-8f6508d3ad76"
+ },
+ {
+  "t": 8.0,
+  "kind": "step",
+  "n": 1,
+  "chars": 801
+ },
+ {
+  "t": 30.2,
+  "kind": "after_step",
+  "n": 1,
+  "usd": 0.0388,
+  "boundaries": 0
+ },
+ {
+  "t": 32.8,
+  "kind": "step",
+  "n": 2,
+  "chars": 463
+ },
+ {
+  "t": 55.0,
+  "kind": "after_step",
+  "n": 2,
+  "usd": 0.0755,
+  "boundaries": 0
+ },
+ {
+  "t": 57.6,
+  "kind": "step",
+  "n": 3,
+  "chars": 357
+ },
+ {
+  "t": 83.8,
+  "kind": "after_step",
+  "n": 3,
+  "usd": 0.1178,
+  "boundaries": 0
+ },
+ {
+  "t": 86.3,
+  "kind": "step",
+  "n": 4,
+  "chars": 552
+ },
+ {
+  "t": 146.7,
+  "kind": "after_step",
+  "n": 4,
+  "usd": 0.253,
+  "boundaries": 0
+ },
+ {
+  "t": 149.3,
+  "kind": "step",
+  "n": 5,
+  "chars": 172
+ },
+ {
+  "t": 171.5,
+  "kind": "after_step",
+  "n": 5,
+  "usd": 0.2948,
+  "boundaries": 0
+ },
+ {
+  "t": 174.0,
+  "kind": "step",
+  "n": 6,
+  "chars": 595
+ },
+ {
+  "t": 200.2,
+  "kind": "after_step",
+  "n": 6,
+  "usd": 0.3596,
+  "boundaries": 0
+ },
+ {
+  "t": 202.7,
+  "kind": "step",
+  "n": 7,
+  "chars": 359
+ },
+ {
+  "t": 226.9,
+  "kind": "after_step",
+  "n": 7,
+  "usd": 0.414,
+  "boundaries": 0
+ },
+ {
+  "t": 229.4,
+  "kind": "step",
+  "n": 8,
+  "chars": 489
+ },
+ {
+  "t": 261.7,
+  "kind": "after_step",
+  "n": 8,
+  "usd": 0.5294,
+  "boundaries": 0
+ },
+ {
+  "t": 264.3,
+  "kind": "step",
+  "n": 9,
+  "chars": 379
+ },
+ {
+  "t": 284.5,
+  "kind": "after_step",
+  "n": 9,
+  "usd": 0.5825,
+  "boundaries": 0
+ },
+ {
+  "t": 287.0,
+  "kind": "step",
+  "n": 10,
+  "chars": 453
+ },
+ {
+  "t": 313.2,
+  "kind": "after_step",
+  "n": 10,
+  "usd": 0.6631,
+  "boundaries": 0
+ },
+ {
+  "t": 315.8,
+  "kind": "step",
+  "n": 11,
+  "chars": 287
+ },
+ {
+  "t": 342.0,
+  "kind": "after_step",
+  "n": 11,
+  "usd": 0.7501,
+  "boundaries": 0
+ },
+ {
+  "t": 344.6,
+  "kind": "step",
+  "n": 12,
+  "chars": 426
+ },
+ {
+  "t": 423.2,
+  "kind": "after_step",
+  "n": 12,
+  "usd": 0.887,
+  "boundaries": 1
+ },
+ {
+  "t": 425.8,
+  "kind": "quiz1"
+ },
+ {
+  "t": 435.9,
+  "kind": "quiz1_done"
+ },
+ {
+  "t": 438.4,
+  "kind": "step",
+  "n": 13,
+  "chars": 194
+ },
+ {
+  "t": 452.7,
+  "kind": "after_step",
+  "n": 13,
+  "usd": 0.9199,
+  "boundaries": 1
+ },
+ {
+  "t": 455.2,
+  "kind": "step",
+  "n": 14,
+  "chars": 194
+ },
+ {
+  "t": 469.4,
+  "kind": "after_step",
+  "n": 14,
+  "usd": 0.9496,
+  "boundaries": 1
+ },
+ {
+  "t": 472.0,
+  "kind": "quiz2"
+ },
+ {
+  "t": 482.1,
+  "kind": "quiz2_done"
+ }
+]

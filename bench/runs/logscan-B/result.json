@@ -1,0 +1,46 @@
+{
+ "task": "logscan",
+ "self_compact_calls": 0,
+ "hint_rows": 0,
+ "arm": "B",
+ "model": "claude-haiku-4-5",
+ "window": 200000,
+ "selfcompact_commit": null,
+ "acceptance_total": 11,
+ "acceptance_passed": 11,
+ "quiz": [
+  true,
+  false,
+  false,
+  false
+ ],
+ "quiz_score": 1,
+ "quiz_after_step": 13,
+ "compactions": [
+  {
+   "pre_tokens": 202791,
+   "trigger": "auto",
+   "pct": 101.4
+  }
+ ],
+ "steps_run": 15,
+ "wall_s": 544,
+ "usage": {
+  "inp": 987,
+  "out": 49320,
+  "cw": 280023,
+  "cr": 13377593,
+  "calls": 119,
+  "usd": 1.9354
+ },
+ "aborted": null,
+ "quiz_answers": [
+  "A1: 9187\nA2: Not mentioned in the briefing or conversation",
+  "A3: Not mentioned in the briefing or conversation\nA4: Not mentioned in the briefing or conversation"
+ ],
+ "compaction_cost_est_usd": [
+  0.035,
+  0.218
+ ],
+ "rescored": true
+}

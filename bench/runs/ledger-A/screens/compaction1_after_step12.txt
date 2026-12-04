@@ -1,0 +1,50 @@
+
+● DONE                                                                                                         26 files changed                                                                       ✕
+
+✻ Churned for 19s · done 6:31 PM                                                                               ledger/__init__.py
+  ⎿  Read README.md (63 lines)                                                                                 ledger/__main__.py
+  ⎿  Read ledger/__main__.py (5 lines)                                                                         ledger/cli.py
+  ⎿  Read notes/statement_06.txt (1 line)                                                                      ledger/csvio.py
+  ⎿  Read tests/test_store.py (175 lines)                                                                      ledger/models.py
+  ⎿  Read ledger/store.py (99 lines)                                                                           ledger/money.py
+                                                                                                               ledger/report.py
+› Prompt from the selfcompact-test plugin                                                                      ledger/rules.py
+❯ [selfcompact wake, cycle 1] You just compacted yourself. The compaction took 35 s. A background agent may      ↓ 10 more (alt+↓ to scroll)
+  still be running; its report will arrive as its own message. Your note to self, word for word: forced at     8 tests/generated (show)
+  the forced-compaction line: write your own note next time. Keep: the goal, the asks still open and in whose
+  words, decisions made, files and commits touched, what is running, and the next step.                        ────────────────────────────────────────────────────────────────────────────────────────
+  If a message from the person arrived after the compaction, answer it first. Continue from it now: re-read    ledger/__init__.py (untracked)
+  your hand-off file if you keep one, then take the next step. If you are already working on it, ignore this   ────────────────────────────────────────────────────────────────────────────────────────
+  wake. Do not compact again until you have done new work.                                                     New file not yet staged.
+                                                                                                               Run `git add :/ledger/__init__.py` to see line counts.
+[selfcompact note, cycle 1] forced at the forced-compaction line: write your own note next time. Keep: the go…
+                                                                                                               ────────────────────────────────────────────────────────────────────────────────────────
+● Resuming after compaction. All 12 steps were completed successfully with 82 passing tests. Let me verify the ledger/__main__.py (untracked)
+  current state:                                                                                               ────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                               New file not yet staged.
+  Searched for 1 pattern, ran 2 shell commands                                                                 Run `git add :/ledger/__main__.py` to see line counts.
+
+● All 82 tests pass. The ledger application is complete with all 12 steps finished:                            ────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                               ledger/cli.py (untracked)
+  1. ✅ Money parsing and formatting                                                                           ────────────────────────────────────────────────────────────────────────────────────────
+  2. ✅ Entry models                                                                                           New file not yet staged.
+  3. ✅ SQLite storage                                                                                         Run `git add :/ledger/cli.py` to see line counts.
+  4. ✅ CSV import/export
+  5. ✅ Financial reports                                                                                      ────────────────────────────────────────────────────────────────────────────────────────
+  6. ✅ Categorization rules                                                                                   ledger/csvio.py (untracked)
+  7. ✅ CLI with add and balance commands                                                                      ────────────────────────────────────────────────────────────────────────────────────────
+  8. ✅ Date/account validation                                                                                New file not yet staged.
+  9. ✅ HTTP server on port 7431                                                                               Run `git add :/ledger/csvio.py` to see line counts.
+  10. ✅ Top expenses summary
+  11. ✅ Deduplication via add_unique                                                                          ────────────────────────────────────────────────────────────────────────────────────────
+  12. ✅ Module entry point and documentation                                                                  ledger/models.py (untracked)
+                                                                                                               ────────────────────────────────────────────────────────────────────────────────────────
+  The code is ready. What would you like to do next?                                                           New file not yet staged.
+                                                                                                               Run `git add :/ledger/models.py` to see line counts.
+✻ Cooked for 13s · done 6:32 PM
+selfcompact · context 42k/200k (21%) · next hint: level 1 at 25% (50k) · forced compact at 120k                                                                                                     [-]
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← 1 agent

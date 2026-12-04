@@ -1,0 +1,195 @@
+[
+ {
+  "t": 4.0,
+  "kind": "start",
+  "arm": "A",
+  "window": 200000,
+  "model": "claude-haiku-4-5",
+  "sid": "9dfef490-d0d0-42af-9e93-f82a83194ffe"
+ },
+ {
+  "t": 6.5,
+  "kind": "step",
+  "n": 1,
+  "chars": 1088
+ },
+ {
+  "t": 40.7,
+  "kind": "after_step",
+  "n": 1,
+  "usd": 0.0642,
+  "boundaries": 0
+ },
+ {
+  "t": 43.3,
+  "kind": "step",
+  "n": 2,
+  "chars": 439
+ },
+ {
+  "t": 79.5,
+  "kind": "after_step",
+  "n": 2,
+  "usd": 0.152,
+  "boundaries": 0
+ },
+ {
+  "t": 82.0,
+  "kind": "step",
+  "n": 3,
+  "chars": 264
+ },
+ {
+  "t": 118.3,
+  "kind": "after_step",
+  "n": 3,
+  "usd": 0.2256,
+  "boundaries": 0
+ },
+ {
+  "t": 120.8,
+  "kind": "step",
+  "n": 4,
+  "chars": 425
+ },
+ {
+  "t": 169.2,
+  "kind": "after_step",
+  "n": 4,
+  "usd": 0.3734,
+  "boundaries": 0
+ },
+ {
+  "t": 171.7,
+  "kind": "step",
+  "n": 5,
+  "chars": 335
+ },
+ {
+  "t": 204.0,
+  "kind": "after_step",
+  "n": 5,
+  "usd": 0.4416,
+  "boundaries": 0
+ },
+ {
+  "t": 206.5,
+  "kind": "step",
+  "n": 6,
+  "chars": 554
+ },
+ {
+  "t": 254.9,
+  "kind": "after_step",
+  "n": 6,
+  "usd": 0.6167,
+  "boundaries": 0
+ },
+ {
+  "t": 257.4,
+  "kind": "step",
+  "n": 7,
+  "chars": 241
+ },
+ {
+  "t": 291.8,
+  "kind": "after_step",
+  "n": 7,
+  "usd": 0.7113,
+  "boundaries": 0
+ },
+ {
+  "t": 294.4,
+  "kind": "step",
+  "n": 8,
+  "chars": 510
+ },
+ {
+  "t": 387.1,
+  "kind": "after_step",
+  "n": 8,
+  "usd": 1.005,
+  "boundaries": 1
+ },
+ {
+  "t": 389.6,
+  "kind": "quiz1"
+ },
+ {
+  "t": 399.8,
+  "kind": "quiz1_done"
+ },
+ {
+  "t": 402.3,
+  "kind": "step",
+  "n": 9,
+  "chars": 313
+ },
+ {
+  "t": 440.7,
+  "kind": "after_step",
+  "n": 9,
+  "usd": 1.0854,
+  "boundaries": 1
+ },
+ {
+  "t": 443.3,
+  "kind": "step",
+  "n": 10,
+  "chars": 449
+ },
+ {
+  "t": 475.6,
+  "kind": "after_step",
+  "n": 10,
+  "usd": 1.1656,
+  "boundaries": 1
+ },
+ {
+  "t": 478.2,
+  "kind": "step",
+  "n": 11,
+  "chars": 390
+ },
+ {
+  "t": 504.5,
+  "kind": "after_step",
+  "n": 11,
+  "usd": 1.2384,
+  "boundaries": 1
+ },
+ {
+  "t": 507.0,
+  "kind": "step",
+  "n": 12,
+  "chars": 172
+ },
+ {
+  "t": 521.3,
+  "kind": "after_step",
+  "n": 12,
+  "usd": 1.2867,
+  "boundaries": 1
+ },
+ {
+  "t": 523.8,
+  "kind": "step",
+  "n": 13,
+  "chars": 172
+ },
+ {
+  "t": 538.0,
+  "kind": "after_step",
+  "n": 13,
+  "usd": 1.3392,
+  "boundaries": 1
+ },
+ {
+  "t": 540.6,
+  "kind": "quiz2"
+ },
+ {
+  "t": 552.7,
+  "kind": "quiz2_done"
+ }
+]

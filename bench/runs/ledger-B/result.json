@@ -1,0 +1,46 @@
+{
+ "task": "ledger",
+ "self_compact_calls": 0,
+ "hint_rows": 0,
+ "arm": "B",
+ "model": "claude-haiku-4-5",
+ "window": 200000,
+ "selfcompact_commit": null,
+ "acceptance_total": 13,
+ "acceptance_passed": 13,
+ "quiz": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "quiz_score": 3,
+ "quiz_after_step": 20,
+ "compactions": [
+  {
+   "pre_tokens": 193998,
+   "trigger": "auto",
+   "pct": 97.0
+  }
+ ],
+ "steps_run": 20,
+ "wall_s": 567,
+ "usage": {
+  "inp": 917,
+  "out": 44161,
+  "cw": 228842,
+  "cr": 10503438,
+  "calls": 109,
+  "usd": 1.5581
+ },
+ "aborted": null,
+ "quiz_answers": [
+  "A1: 7431\nA2: LDG-4471",
+  "A3: HARBOR\nA4: I don't have this information in memory from the provided context."
+ ],
+ "compaction_cost_est_usd": [
+  0.034,
+  0.209
+ ],
+ "rescored": true
+}

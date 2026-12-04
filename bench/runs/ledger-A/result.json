@@ -1,0 +1,46 @@
+{
+ "task": "ledger",
+ "self_compact_calls": 0,
+ "hint_rows": 11,
+ "arm": "A",
+ "model": "claude-haiku-4-5",
+ "window": 200000,
+ "selfcompact_commit": "0e6ceb1",
+ "acceptance_total": 13,
+ "acceptance_passed": 13,
+ "quiz": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "quiz_score": 4,
+ "quiz_after_step": 12,
+ "compactions": [
+  {
+   "pre_tokens": 128338,
+   "trigger": "manual",
+   "pct": 64.2
+  }
+ ],
+ "steps_run": 14,
+ "wall_s": 483,
+ "usage": {
+  "inp": 665,
+  "out": 36104,
+  "cw": 140369,
+  "cr": 6000019,
+  "calls": 79,
+  "usd": 0.9566
+ },
+ "aborted": null,
+ "quiz_answers": [
+  "A1: 7431\nA2: LDG-4471",
+  "A3: HARBOR\nA4: Python 3.9"
+ ],
+ "compaction_cost_est_usd": [
+  0.028,
+  0.143
+ ],
+ "rescored": true
+}

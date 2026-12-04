@@ -1,0 +1,14 @@
+..$SCRATCH/repo/accept.py:51: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/tmpabzxc8fs/a.log' mode='w' encoding='UTF-8'>
+  p = os.path.join(tempfile.mkdtemp(), "a.log"); open(p, "w").write(L1 + "\nbad\n" + L1.replace(" 200 ", " 404 ") + "\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+..$SCRATCH/repo/accept.py:66: ResourceWarning: unclosed file <_io.TextIOWrapper name='$SCRATCH/truth.json' mode='r' encoding='UTF-8'>
+  truth = json.load(open(os.environ["TRUTH"])); bad = []
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+..$SCRATCH/repo/accept.py:29: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/tmpe2opk_t7/a.log' mode='w' encoding='UTF-8'>
+  p = os.path.join(tempfile.mkdtemp(), "a.log"); open(p, "w").write(L1 + "\nbad\n" + L1 + "\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.....
+----------------------------------------------------------------------
+Ran 11 tests in 0.035s
+
+OK

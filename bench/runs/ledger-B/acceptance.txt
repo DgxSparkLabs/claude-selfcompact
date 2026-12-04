@@ -1,0 +1,22 @@
+.$SCRATCH/repo/accept.py:40: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/tmp0m1j8i2u/o.csv' mode='r' encoding='UTF-8'>
+  rows = list(csv.reader(open(p)))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+....$SCRATCH/repo/accept.py:80: ResourceWarning: unclosed file <_io.TextIOWrapper name='$SCRATCH/truth.json' mode='r' encoding='UTF-8'>
+  truth = json.load(open(os.environ["TRUTH"])); bad = []
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+..$SCRATCH/repo/accept.py:49: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/tmpjyxd5mk6/r.txt' mode='w' encoding='UTF-8'>
+  p = os.path.join(tempfile.mkdtemp(), "r.txt"); open(p, "w").write("# c\n\ncafe=food\nfuel=car\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.<frozen importlib._bootstrap_external>:511: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cc76c33e890>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap_external>:511: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cc76c3d4e50>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap_external>:511: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cc76c3d5a80>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap_external>:511: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cc76c3d5b70>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.....
+----------------------------------------------------------------------
+Ran 13 tests in 0.076s
+
+OK

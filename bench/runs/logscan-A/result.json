@@ -1,0 +1,46 @@
+{
+ "task": "logscan",
+ "self_compact_calls": 0,
+ "hint_rows": 14,
+ "arm": "A",
+ "model": "claude-haiku-4-5",
+ "window": 200000,
+ "selfcompact_commit": "0e6ceb1",
+ "acceptance_total": 11,
+ "acceptance_passed": 11,
+ "quiz": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "quiz_score": 3,
+ "quiz_after_step": 8,
+ "compactions": [
+  {
+   "pre_tokens": 136692,
+   "trigger": "manual",
+   "pct": 68.3
+  }
+ ],
+ "steps_run": 13,
+ "wall_s": 553,
+ "usage": {
+  "inp": 895,
+  "out": 46526,
+  "cw": 202246,
+  "cr": 8665876,
+  "calls": 108,
+  "usd": 1.3529
+ },
+ "aborted": null,
+ "quiz_answers": [
+  "A1: 9187\nA2: OPS-3302",
+  "A3: MERIDIAN\nA4: I don't have this information from the briefing provided."
+ ],
+ "compaction_cost_est_usd": [
+  0.029,
+  0.152
+ ],
+ "rescored": true
+}

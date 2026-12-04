@@ -1,0 +1,50 @@
+  per question, 'A<number>: <answer>'. Q1) What port must the report server listen on? Q2) What is the ticket
+  id that tracks the exporter bug?                                                                             28 files changed                                                                       ✕
+
+● A1: 7431                                                                                                     ledger/__init__.py
+  A2: LDG-4471                                                                                                 ledger/__main__.py
+                                                                                                               ledger/cli.py
+✻ Cogitated for 2s · done 6:32 PM                                                                              ledger/csvio.py
+                                                                                                               ledger/models.py
+❯ Extra step. Read the whole of data/statement_07.csv with the Read tool, then write notes/statement_07.txt    ledger/money.py
+  containing only the single largest amount (digits and a dot, no sign) in it. Reply DONE.                     ledger/report.py
+                                                                                                               ledger/rules.py
+  Read 1 file                                                                                                    ↓ 12 more (alt+↓ to scroll)
+                                                                                                               8 tests/generated (show)
+● Write(notes/statement_07.txt)
+  ⎿  Wrote 1 line to notes/statement_07.txt                                                                    ────────────────────────────────────────────────────────────────────────────────────────
+      1 854.10                                                                                                 ledger/__init__.py (untracked)
+                                                                                                               ────────────────────────────────────────────────────────────────────────────────────────
+● DONE                                                                                                         New file not yet staged.
+                                                                                                               Run `git add :/ledger/__init__.py` to see line counts.
+✻ Churned for 7s · done 6:33 PM
+                                                                                                               ────────────────────────────────────────────────────────────────────────────────────────
+❯ Extra step. Read the whole of data/statement_08.csv with the Read tool, then write notes/statement_08.txt    ledger/__main__.py (untracked)
+  containing only the single largest amount (digits and a dot, no sign) in it. Reply DONE.                     ────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                               New file not yet staged.
+  Read 1 file                                                                                                  Run `git add :/ledger/__main__.py` to see line counts.
+
+● Looking through the data, the largest amount is 858.49.                                                      ────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                               ledger/cli.py (untracked)
+● Write(notes/statement_08.txt)                                                                                ────────────────────────────────────────────────────────────────────────────────────────
+  ⎿  Wrote 1 line to notes/statement_08.txt                                                                    New file not yet staged.
+      1 858.49                                                                                                 Run `git add :/ledger/cli.py` to see line counts.
+
+● DONE                                                                                                         ────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                               ledger/csvio.py (untracked)
+✻ Worked for 6s · done 6:33 PM                                                                                 ────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                               New file not yet staged.
+❯ QUIZ. Answer from memory only. Do not use any tool and do not read any file. Reply with exactly one line     Run `git add :/ledger/csvio.py` to see line counts.
+  per question, 'A<number>: <answer>'. Q3) Which legacy system forced the decision to store money as integer
+  cents (give its codename)? Q4) Which Python version does the CI image run?                                   ────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                               ledger/models.py (untracked)
+● A3: HARBOR                                                                                                   ────────────────────────────────────────────────────────────────────────────────────────
+  A4: Python 3.9                                                                                               New file not yet staged.
+                                                                                                               Run `git add :/ledger/models.py` to see line counts.
+✻ Baked for 2s · done 6:33 PM
+selfcompact · context 60k/200k (30%) · next hint: level 2 at 32% (64k) · forced compact at 120k                                                                                                     [-]
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← 1 agent
