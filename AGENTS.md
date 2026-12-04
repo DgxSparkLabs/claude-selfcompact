@@ -58,7 +58,7 @@ Run all automated tests: `claude plugin test .` They run in under a few seconds 
 - `hooks/hooks.test.ts` uses the testing kit (`claude-code/testing`). `on('event', ...)` stands for the engine below the mod, `mock.clock(on)` holds timers until `clock.advance(ms)`, and the meter is read by mounting the `BesidePrompt` component. Copy a test there when you add a hook test.
 - A fix adds a test that fails without the fix. Prove it: run the new test against the unfixed `register.ts` in a temporary copy of the folder.
 
-Hand tests (real session, real model, `tmux`): see `tests/README.md`. Run `tests/test_setup_isolated` first. It builds a renamed copy of the mod so a test never touches real sessions. These tests cost a little and can be flaky. Run a failing one twice.
+Real-session tests (automatic, real session, real model, `tmux`): see `tests/README.md`. Run `tests/test_setup_isolated` first. It builds a renamed copy of the mod so a test never touches real sessions. These tests cost a little and can be flaky. Run a failing one twice.
 
 ## The pictures in media/
 
@@ -72,7 +72,7 @@ All pictures are SVG, made with `console2svg` (a command-line tool that turns te
   5. Open every picture and look at it before you commit it.
 - `media/levels/ladder.svg` is drawn from the constants in `hooks/levels.ts` (default levels, forced-compaction line, band limits): a one-frame cast with coloured bars. Redo it when they change.
 - `media/settings/settings.svg` is `selfcompact.example.json` with colours, as a one-frame cast. Redo it when the example changes.
-- `media/tests/` holds a recording of a hand test, made the same way.
+- `media/tests/` holds a recording of a real-session test, made the same way.
 - Redo a picture when the behaviour on screen changes.
 
 ## Writing and style
@@ -99,7 +99,7 @@ Run all of these from the repo root and fix anything they report.
 
 `.github/workflows/sanity.yml` runs daily, on push to `master` and by hand. It installs the newest Claude Code with the official installer (`curl -fsSL https://claude.ai/install.sh | bash`), prints `claude --version`, runs `claude plugin validate .`, `claude plugin test .` and `bash tools/check-readme-table.sh`. It needs no secrets. On a failed scheduled run, a second job opens or updates an issue titled "Sanity check failed" (Claude Code version, failing step, run link) with the built-in `GITHUB_TOKEN`, and closes it when a run passes. When the issue appears, reproduce locally with the same commands on the newest Claude Code, then fix the mod or the test. Keep the workflow free of secrets and of API calls to a model.
 
-Status output is short by default (see `README.md`). Hand tests that need the full text use `/sctest status all` or the status tool with `detail true`.
+Status output is short by default (see `README.md`). Real-session tests that need the full text use `/sctest status all` or the status tool with `detail true`.
 
 ## Config precedence
 

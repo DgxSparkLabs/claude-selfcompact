@@ -216,9 +216,9 @@ Force compaction at: 60% = 600k.
 
 ## Tested
 
-Unit and hook tests run with `claude plugin test .`. Hand tests drive real terminal sessions with a small model: see [tests/README.md](tests/README.md).
+Unit and hook tests run with `claude plugin test .`. Real-session tests drive real terminal sessions automatically with a small model: see [tests/README.md](tests/README.md).
 
-**Two messages typed during a compaction.** Nothing typed while the conversation compacts is lost. Both messages wait, run in order after the compaction, and get answers. The recording is from the hand test `test_messages_during_compaction_kept`.
+**Two messages typed during a compaction.** Nothing typed while the conversation compacts is lost. Both messages wait, run in order after the compaction, and get answers. The recording is from the real-session test `test_messages_during_compaction_kept`.
 
 ![Two messages typed during a compaction are both answered](media/tests/b5-two-messages.svg)
 
