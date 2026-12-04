@@ -4,6 +4,10 @@ A Claude Code mod. The agent watches its own context, decides when to compact, a
 
 The mod gives the agent context hints, a `self_compact` tool and a wake-up turn with its own note after the compaction.
 
+![The agent calls self_compact, the conversation compacts, and the agent wakes with its own note and continues](media/self-compact/recording.svg)
+
+The recording shows a real Claude Code session with a small model (Haiku). The levels were set low (1% and 2%) so a hint comes early.
+
 ## What it does
 
 - **Hints.** After a tool call, the mod checks how full the context is. When a level is crossed, the agent gets one short hint. A hint is not a rule. The agent weighs it against what it is doing now.
@@ -43,7 +47,17 @@ Try it first in a scratch folder, so no real work is compacted.
 6. Ask the agent to read a few files, then to call `self_compact` with a short note.
 7. Type `/selfcompact` to see the context, the levels and the queued job.
 
+Steps 5 and 6 look like this. The agent runs a tool, sees the hint and says what it said:
+
+![A tool result carries a hint, and the agent reports it](media/hint/recording.svg)
+
 ## What you will see
+
+Before and after one self-compaction. Left: the agent has queued `self_compact` with its note. Right: after the compaction and the wake-up, the agent has repeated the note and has done its next step.
+
+| Before the compaction | After the wake-up |
+|---|---|
+| ![Before: self_compact was called and the compaction is queued](media/self-compact/before.svg) | ![After: the wake-up message holds the note and the agent continues](media/self-compact/after.svg) |
 
 - A status line text such as `ctx 31k/1M (3%) · next: level 2 at 2% (20k)`.
 - After a tool result, the agent mentions a `[selfcompact hint: level 1]` line and says what a compaction would lose.
@@ -91,6 +105,14 @@ At the hard line the agent first gets a stronger hint. If it has not called `sel
 - `idle`: only when the whole session is idle. Pick it while a person is talking to the agent.
 - `after_agents`: wait until no background agent runs. Pick it when an agent result must be in the summary.
 
+The recording shows `/selfcompact levels` with no arguments, which lists the levels, and the agent calling `selfcompact_status`:
+
+![The levels listing and the answer of selfcompact_status](media/status/recording.svg)
+
+| Before | After |
+|---|---|
+| ![Before: the session just started](media/status/before.svg) | ![After: the agent shows the status as a list](media/status/after.svg) |
+
 A real answer of `selfcompact_status` with the default levels:
 
 ```
@@ -101,6 +123,26 @@ Next level: level 1 at 27% = 270000 tokens.
 Hard limit: 90% = 900000 tokens; past it a compaction is forced.
 Queued job: none.
 ```
+
+## Tested
+
+A scripted test bench drove real terminal sessions with a small model (Haiku). These are the original recordings of four passing tests. B12 is sped up 2 times and T6 is sped up 3 times. The text at the bottom of a frame says what happens. They ran on Claude Code 2.1.333 with an earlier build of the mod (0.2 to 0.3), not on this exact version.
+
+**B5: two messages typed during a compaction.** Nothing typed while the conversation compacts is lost. Both messages wait, run in order after the compaction, and get answers.
+
+![B5 test recording](media/tests/b5-two-messages.gif)
+
+**B4: the add-on file changes during a compaction.** A reload of the mod in the middle of a compaction loses nothing. The agent still wakes once, with its note.
+
+![B4 test recording](media/tests/b4-addon-changed.gif)
+
+**B12: four compactions in an hour.** Three compactions run, each with its own wake-up. The fourth is refused with a clear message. The limit is three an hour.
+
+![B12 test recording](media/tests/b12-four-compactions.gif)
+
+**T6: a stream of messages, then a compaction.** A message arrives every 20 seconds, so there is no idle moment. The compaction waits. After 3 minutes the agent gets a notice that the note is saved. When the messages stop, the compaction runs and the agent wakes once.
+
+![T6 test recording, 5 minutes sped up 3 times](media/tests/t6-message-stream.gif)
 
 ## Behind the scenes
 
