@@ -3,7 +3,7 @@
 # It starts Claude Code in tmux with an isolated copy of the mod and a scratch project, sends the keys,
 # reads the screen, asserts the expected text, saves a picture of every checked step and one recording of
 # the run, cleans up, prints the output folder, and exits 0 (all steps passed) or 1.
-# Needs: claude (logged in, or ANTHROPIC_API_KEY set), tmux, python3. With ANTHROPIC_API_KEY set the run uses a scratch Claude
+# Needs: tmux, python3, claude, and ANTHROPIC_API_KEY (or CLAUDE_CONFIG_DIR set to a scratch folder). It refuses to run on your own ~/.claude.
 # config folder (nothing of yours is read or written). Without it the run uses your own Claude config and removes its one
 # settings entry at the end (the /config edit is saved in your user settings). console2svg makes the pictures; without it only
 # the text and asciicast files are written (the pictures can be rendered later from the .cast files).
@@ -83,7 +83,10 @@ cmd()  { tc_type "$1"; sleep "${2:-4}"; }
 # /config, /effort and /model save their choice in the user settings file (pluginConfigs, effortLevel, model). When the run uses your
 # own Claude config, those three keys are put back as they were at the start, so a run leaves no trace there.
 # (With ANTHROPIC_API_KEY set the run uses a scratch config folder and your settings are never touched.)
-SETTINGS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+case "${CLAUDE_CONFIG_DIR:-}" in
+  ""|"$HOME/.claude"|"$HOME/.claude/") echo "refused: this check changes Claude Code settings (/config, /effort, /model). It runs only with a scratch config folder: set ANTHROPIC_API_KEY (the script then makes one) or CLAUDE_CONFIG_DIR to a scratch folder. Your own ~/.claude is never used."; exit 2;;
+esac
+SETTINGS="$CLAUDE_CONFIG_DIR/settings.json"
 SNAP="$OUT/.settings-snapshot.json"
 settings_keys() { python3 - "$SETTINGS" "$SNAP" "$1" <<'PY'
 import json, os, sys
