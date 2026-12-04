@@ -1,7 +1,7 @@
 // Pure level logic and the hint wording: no imports, so tools/levels-table.ts can run it without Claude Code.
 export const fmt = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`)
 export const DEFAULT_LEVELS = ['25%', '32%', '38%', '43%', '47%', '50%', '52%', '54%', '56%', '58%']   // the one place to change the defaults
-export const DEFAULT_HARD = '60%'   // past this the mod forces a compact itself; /selfcompact levels ... hard off|<x>
+export const DEFAULT_FORCE = '60%'   // past this the mod forces a compaction itself; /selfcompact levels ... force off|<x>
 export type LevelIn = { name?: string; at: string; text?: string }
 export type RLevel = { name: string; at: string; tokens: number; pct: number; band: 'soft' | 'firm' | 'urgent'; text?: string }
 export function parseAt(s: string | undefined): string | null {
@@ -19,7 +19,7 @@ export function atTokens(at: string, window: number): number {
 export function bandForPct(pct: number): 'soft' | 'firm' | 'urgent' {
   return pct >= 47 ? 'urgent' : pct >= 27 ? 'firm' : 'soft'
 }
-// Hint wording by band (more enticing, still honest). soft = light nudge; firm = recommend now and name the cost of waiting; urgent = strongly urge, say how close the forced compaction is (only when a hard line is set).
+// Hint wording by band (more enticing, still honest). soft = light nudge; firm = recommend now and name the cost of waiting; urgent = strongly urge, say how close the forced compaction is (only when a forced-compaction line is set).
 export const HOW = 'To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks).'
 export function softText(head: string): string {
   return `${head} There is still room. This is a hint, not a rule. Weigh it against your current work: name what you are doing now and what a compact now would lose (for example a test run in the middle, output you still need). Ask yourself: is a yes-or-no choice right here, or does the work decide the moment? ${HOW} Otherwise carry on.`
@@ -27,15 +27,15 @@ export function softText(head: string): string {
 export function firmText(head: string): string {
   return `${head} I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. ${HOW}`
 }
-export function urgentText(head: string, tokens: number, hardTok: number): string {
-  const close = Number.isFinite(hardTok) && hardTok > tokens ? `The forced-compaction line is ${fmt(hardTok - tokens)} tokens away (at ${fmt(hardTok)}); past it the mod compacts for you with an automatic note, and that loses more than a note you write.` : Number.isFinite(hardTok) ? 'You are at the forced-compaction line: the mod compacts for you at the end of this turn with an automatic note.' : 'No forced compaction is set, but the window is nearly full and every step makes the summary bigger.'
+export function urgentText(head: string, tokens: number, forceTok: number): string {
+  const close = Number.isFinite(forceTok) && forceTok > tokens ? `The forced-compaction line is ${fmt(forceTok - tokens)} tokens away (at ${fmt(forceTok)}); past it the mod compacts for you with an automatic note, and that loses more than a note you write.` : Number.isFinite(forceTok) ? 'You are at the forced-compaction line: the mod compacts for you at the end of this turn with an automatic note.' : 'No forced compaction is set, but the window is nearly full and every step makes the summary bigger.'
   return `${head} I strongly urge you to compact now. ${close} It is still a hint: only a step that would be lost (a test run in the middle, output you still need) is a reason to wait, and then only until that step ends. ${HOW}`
 }
-export function hintText(l: RLevel, tokens: number, window: number, hardTok = NaN): string {
+export function hintText(l: RLevel, tokens: number, window: number, forceTok = NaN): string {
   const pct = window ? Math.round((tokens * 100) / window) : 0
   const head = `[selfcompact hint: ${l.name}] Context ${fmt(tokens)} of ${fmt(window)} (${pct}%).`
   if (l.text) return `${head} ${l.text}`
-  return l.band === 'urgent' ? urgentText(head, tokens, hardTok) : l.band === 'firm' ? firmText(head) : softText(head)
+  return l.band === 'urgent' ? urgentText(head, tokens, forceTok) : l.band === 'firm' ? firmText(head) : softText(head)
 }
 
 // Resolve against the window, drop levels that cannot be resolved (percent with an unknown window), sort ascending, name by rank unless named.
@@ -45,8 +45,8 @@ export function resolveLevels(levels: LevelIn[], window: number): RLevel[] {
 }
 // The README table: every default level and the exact hint text sent at it, built from the constants above (1M window as the example).
 export function levelsTable(window = 1_000_000): string {
-  const hardTok = atTokens(DEFAULT_HARD, window)
+  const forceTok = atTokens(DEFAULT_FORCE, window)
   const rs = resolveLevels(DEFAULT_LEVELS.map(at => ({ at })), window)
-  const rows = rs.map(l => `| ${l.name} | ${l.at} | ${l.band} | ${hintText(l, l.tokens, window, hardTok).replace(/\|/g, '\\|')} |`)
-  return ['| Level | At | Band | Hint text sent (1M window, hard line ' + DEFAULT_HARD + ') |', '|---|---|---|---|', ...rows].join('\n')
+  const rows = rs.map(l => `| ${l.name} | ${l.at} | ${l.band} | ${hintText(l, l.tokens, window, forceTok).replace(/\|/g, '\\|')} |`)
+  return ['| Level | At | Band | Hint text sent (1M window, force compaction at ' + DEFAULT_FORCE + ') |', '|---|---|---|---|', ...rows].join('\n')
 }

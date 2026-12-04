@@ -50,7 +50,7 @@ Try it first in a scratch folder, so no real work is compacted.
 4. Run the unit tests: `claude plugin test .` (runs the unit and hook tests in `hooks/`; expect 0 fail)
 5. Go back out, make a scratch folder and go into it: `cd .. && D="$(mktemp -d)" && cd "$D"`
 6. Start Claude Code with the mod: `claude --plugin-dir <path to the clone>`
-7. Set low levels, so a hint comes early: `/selfcompact levels 1% 2% hard off`
+7. Set low levels, so a hint comes early: `/selfcompact levels 1% 2% force off`
 8. Ask the agent to read a few files, then to call `self_compact` with a short note.
 9. Type `/selfcompact` to see the context and the next level. `/selfcompact status all` lists every level.
 
@@ -79,7 +79,7 @@ Before and after one self-compaction. Left: the agent has queued `self_compact` 
 
 ## Levels
 
-The default is 10 levels and a hard line at 60%. A level is a percent of the context window, or a token count. The table shows the tokens for a 1M window.
+The default is 10 levels and a forced-compaction line at 60%. A level is a percent of the context window, or a token count. The table shows the tokens for a 1M window.
 
 | Level | Percent | Tokens at 1M |
 |---|---|---|
@@ -93,18 +93,18 @@ The default is 10 levels and a hard line at 60%. A level is a percent of the con
 | 8 | 54% | 540k |
 | 9 | 56% | 560k |
 | 10 | 58% | 580k |
-| Hard line | 60% | 600k |
+| Force compaction at | 60% | 600k |
 
-Level 10 (58%) comes just before the hard line (60%). At 60% the forced compaction takes over.
+Level 10 (58%) comes just before the forced-compaction line (60%). At 60% the forced compaction takes over.
 
 ### The hint text at each default level
 
-This is the exact text the agent gets at each default level (1M window, hard line 60%). It is built from the code's own constants by `tools/levels-table.ts`, so it cannot drift. Run `bun tools/levels-table.ts` to print it again after a change. You can replace the text of any level in the JSON config below.
+This is the exact text the agent gets at each default level (1M window, forced-compaction line 60%). It is built from the code's own constants by `tools/levels-table.ts`, so it cannot drift. Run `bun tools/levels-table.ts` to print it again after a change. You can replace the text of any level in the JSON config below.
 
 <details>
 <summary>All 10 levels with their hint text</summary>
 
-| Level | At | Band | Hint text sent (1M window, hard line 60%) |
+| Level | At | Band | Hint text sent (1M window, force compaction at 60%) |
 |---|---|---|---|
 | level 1 | 25% | soft | [selfcompact hint: level 1] Context 250k of 1000k (25%). There is still room. This is a hint, not a rule. Weigh it against your current work: name what you are doing now and what a compact now would lose (for example a test run in the middle, output you still need). Ask yourself: is a yes-or-no choice right here, or does the work decide the moment? To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). Otherwise carry on. |
 | level 2 | 32% | firm | [selfcompact hint: level 2] Context 320k of 1000k (32%). I recommend compacting now, at your next natural pause. Waiting costs you: a compaction forced later interrupts your work at a moment you do not choose, and a bigger context makes a bigger summary that loses more detail. It is still a hint: weigh it against your current work, and if you are mid-step (a test run, output you still need), finish that step first, then compact. To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks). |
@@ -121,72 +121,73 @@ This is the exact text the agent gets at each default level (1M window, hard lin
 
 The wording of a hint follows how full the context is, not the level number. Below 27% the hint is a light nudge. From 27% to 47% it is firm: compact soon. From 47% up it is a strong urge. The meter colour follows the same three bands.
 
-![The default ladder: 10 levels from 25% to 58% and the hard line at 60%, coloured by band](media/levels/ladder.svg)
+![The default ladder: 10 levels from 25% to 58% and the forced-compaction line at 60%, coloured by band](media/levels/ladder.svg)
 
-At the hard line the agent first gets a stronger hint. If it has not called `self_compact` by the end of the turn, the mod queues a compaction with an automatic note.
+At the forced-compaction line the agent first gets a stronger hint. If it has not called `self_compact` by the end of the turn, the mod queues a compaction with an automatic note.
 
 ## JSON config
 
-One small JSON file sets the levels, the hint text per level and the hard stop. Copy [selfcompact.example.json](selfcompact.example.json) to `selfcompact.json` in your Claude config folder (normally `~/.claude/selfcompact.json`, or the folder named by `CLAUDE_CONFIG_DIR`) and edit it by hand.
+One small JSON file sets the levels, the hint text per level and when to force a compaction. Copy [selfcompact.example.json](selfcompact.example.json) to `selfcompact.json` in your Claude config folder (normally `~/.claude/selfcompact.json`, or the folder named by `CLAUDE_CONFIG_DIR`) and edit it by hand. A file with the same shape at `.claude/selfcompact.json` in a project applies to that project only.
 
-![An example settings file: levels, hint text, the hard line, and blocks per model and per effort](media/settings/settings.svg)
- A file with the same shape at `.claude/selfcompact.json` in a project applies to that project only.
+![An example settings file: levels, hint texts, forceCompactionAt, and a model with its own effort entries](media/settings/settings.svg)
 
 ```json
 {
-  "levels": [
-    "40%",
-    { "at": "180k", "name": "early", "text": "Compact soon, at a natural pause." },
-    "70%",
-    { "at": "85%", "text": "Compact now. Write the note first." }
-  ],
-  "hard": "92%"
+  "levels": ["40%", { "at": "180k", "name": "early" }, "70%", "85%"],
+  "forceCompactionAt": "92%",
+  "texts": {
+    "early": "Compact soon, at a natural pause.",
+    "85%": "Compact now. Write the note first."
+  },
+  "models": {
+    "my-gateway/small-*": {
+      "levels": ["30%", "45%"],
+      "forceCompactionAt": "70%",
+      "effort": {
+        "high": { "levels": ["25%", "40%"] }
+      }
+    }
+  }
 }
 ```
 
-- `levels`: a list. Each entry is a string (`"180k"`, `"60%"`, `"1m"`) or an object with `at`, and optionally `name` and `text`. Any number of levels, in tokens or percent.
-- `text`: what the agent is told at that level, after the line that gives the context size. Leave it out and the default text for that band is used (see the table above).
-- `hard`: `"90%"`, `"800k"`, or `"off"` for no forced compaction. Leave it out for the default.
-- Where the files are, strongest first: `/selfcompact levels` (this session only); `.claude/selfcompact.local.json` in the project (this machine and project; add it to `.gitignore`); `.claude/selfcompact.json` in the project (shared with the team); `selfcompact.json` in your Claude config folder (all projects). Then the `levels`/`hard`/`hints` fields in the plugin settings, then the built-in defaults.
-- Files merge key by key. The nearer file wins a key. A nearer `levels` list replaces the whole farther list.
-- `models`: an object whose keys are patterns and whose values hold `levels` and/or `hard`. A pattern is an exact id or a glob (`*` any run, `?` one character) and must match the whole id, so write `my-model*` for a prefix. The first matching pattern wins. It is tried against the model id the session reports and the id of the last request; `/selfcompact status all` prints both. No model ids are built in, so it works with any provider. A model no pattern matches gets the settings outside `models`.
-- `effort`: the same, keyed by the effort the engine reports on a request (any text, such as `high`). Applied after the model block. If the engine reports no effort, these blocks do not match.
-- Order: merge all files, pick the model block, then the effort block. `/selfcompact levels` replaces the result for one session. Then `(session override)` shows in the line. `/selfcompact levels reset` removes it.
-- `"levels": []` means no hints from files. The hard line still applies. Leave the key out to inherit.
+The file's top level is its default. A `models` entry is that model's default. An `effort` entry inside a model is for one thinking level of that model.
+
+- `levels`: a list. Each entry is a string (`"180k"`, `"60%"`, `"1m"`) or an object with `at` and optionally `name`. Any number of levels, in tokens or percent.
+- `forceCompactionAt`: `"90%"`, `"800k"`, or `"off"` for no forced compaction. Leave it out for the default (60%).
+- `texts`: what the agent is told at a level, after the line that gives the context size. The key is the level (`"85%"`) or its name. A level with no text gets the default text for its band (see the table above).
+- `models`: an object whose keys are patterns and whose values can hold `levels`, `forceCompactionAt`, `texts` and `effort`. A pattern is an exact id or a glob (`*` any run, `?` one character) and must match the whole id, so write `my-model*` for a prefix. The first matching pattern wins. It is tried against the model id the session reports and the id of the last request; `/selfcompact status all` prints both. No model ids are built in, so it works with any provider. A model no pattern matches gets the file's default.
+- `effort` (inside a model): keys are the effort names the engine reports on a request (any text, such as `high`). Each value can hold `levels`, `forceCompactionAt` and `texts`. If the engine reports no effort, or the model has no entry for it, the model's default applies.
+- Where the files are, strongest first: `/selfcompact levels` (this session only); `.claude/selfcompact.local.json` in the project (this machine and project; add it to `.gitignore`); `.claude/selfcompact.json` in the project (shared with the team); `selfcompact.json` in your Claude config folder (all projects). Then the plugin settings in the `/config` menu, then the built-in defaults.
+- Files merge key by key. The nearer file wins a key. A nearer `levels` list replaces the whole farther list. `texts` merge per level.
+- Order: merge all files, then the file default, then the first matching model's default, then that model's entry for the reported effort. `/selfcompact levels` replaces the result for one session; the line then shows `(session override)`, and `/selfcompact levels reset` removes it.
+- `"levels": []` means no hints from files. The forced-compaction line still applies. Leave the key out to inherit.
 - At most 20 levels per list. Percent levels must be at least 1% apart. A file that breaks this is a bad file.
 - The files apply live. The mod checks each file's modification time at every hint check and status call, and reads it again only when it changed. No restart is needed.
 - A file that does not parse, or has a bad level, is reported in one line (a toast, and the top of `/selfcompact` and `selfcompact_status`). If the file was good before, its last good copy stays in force. If it was bad from the start, or was deleted, the next scope applies. Unknown keys are listed in `/selfcompact status all` with a suggestion (`unknown key 'level' (did you mean levels?)`), and shown once per file version.
-- `/selfcompact status all` ends with a "Settings" section: where levels and hard line come from, the model ids and effort seen, and levels past the engine's own compaction window.
+- `/selfcompact status all` ends with a "Settings" section: where levels and the forced-compaction line come from, the model ids and effort seen, and levels past the engine's own compaction window.
 - Design notes and edge cases: [docs/DESIGN-config.md](docs/DESIGN-config.md).
-
-```json
-{
-  "levels": ["25%", "40%"],
-  "models": { "my-gateway/small-*": { "levels": ["30%", "45%"], "hard": "70%" } },
-  "effort": { "high": { "hard": "off" } }
-}
-```
 
 ## Settings in Claude Code's own menu
 
-The three plugin settings `levels`, `hard` and `hints` are rows in the `/config` menu, named `selfcompact.levels`, `selfcompact.hard` and `selfcompact.hints` (a screen for them also appears when you install the plugin with `/plugin`). A change there reaches a running session at once: the mod drops its cached value and redraws the row. No restart.
+The three plugin settings `levels`, `forceCompactionAt` and `hints` are rows in the `/config` menu, named `selfcompact.levels`, `selfcompact.forceCompactionAt` and `selfcompact.hints` (a screen for them also appears when you install the plugin with `/plugin`). A change there reaches a running session at once: the mod drops its cached value and redraws the row. No restart.
 
 - `levels`: text, space separated, such as `25% 40% 180k`. Empty means the built-in 10 levels.
-- `hard`: `60%`, `800k` or `off`. Empty means 60%.
+- `forceCompactionAt`: `60%`, `800k` or `off`. Empty means 60%.
 - `hints`: on or off. Off turns the hints and the forced compaction off, unless a file or `/selfcompact levels` sets levels.
 - Hint text per level is not in the menu. It needs a list of objects, which one menu row cannot hold. Use the JSON file.
 - These settings sit below the JSON files and `/selfcompact levels`. A file is more specific (a project, a machine, a model), so it wins. `/selfcompact status all` says when a menu setting is overridden and by what.
 
 ## Security: project config files
 
-A project file (`.claude/selfcompact.json`) can set hint `text`, which is sent to your agent, and a `hard` line, which forces compactions. A repository you clone can carry such a file. Review it like any other project config before you work in a project you do not trust. When a session starts in a project that has a project file or a local file in use, the mod shows one toast that names the file. The local file (`.claude/selfcompact.local.json`) is yours and is not shared through git if you ignore it.
+A project file (`.claude/selfcompact.json`) can set hint `text`, which is sent to your agent, and a `forceCompactionAt` line, which forces compactions. A repository you clone can carry such a file. Review it like any other project config before you work in a project you do not trust. When a session starts in a project that has a project file or a local file in use, the mod shows one toast that names the file. The local file (`.claude/selfcompact.local.json`) is yours and is not shared through git if you ignore it.
 
 ## Commands and tools
 
-- `/selfcompact` shows context use, the next level and the hard limit in one line. `/selfcompact status all` also lists every level and the hints that fired.
+- `/selfcompact` shows context use, the next level and the forced-compaction line in one line. `/selfcompact status all` also lists every level and the hints that fired.
 - `/selfcompact now <note>` queues a compaction by hand.
 - `/selfcompact levels 40% 180k 80%` sets any number of levels, in tokens (`180k`, `1m`) or percent. Add `early=40%` to name a level.
-- `/selfcompact levels reset` removes this session's override. `/selfcompact levels 40% 80% hard 95%` also sets the hard line. `hard off` removes it. A session keeps its own levels. A change in one session never touches another. Default levels for new sessions come from the `levels`, `hard` and `hints` fields in the plugin settings.
+- `/selfcompact levels reset` removes this session's override. `/selfcompact levels 40% 80% force 95%` also sets the forced-compaction line. `force off` removes it. A session keeps its own levels. A change in one session never touches another. Default levels for new sessions come from the `levels`, `forceCompactionAt` and `hints` fields in the plugin settings.
 - `self_compact` is the tool for the agent. Inputs: `note` (up to 200,000 characters, no secrets) and `when`.
 - `selfcompact_status` is a read-only tool. The agent uses it to check its own context. It answers in two short lines. With `{ "detail": true }` it lists every level and every hint that fired.
 
@@ -208,7 +209,7 @@ A real answer of `selfcompact_status` with the default levels is two short lines
 
 ```
 Context: 194k of 1000k tokens (19%). Next level: 25% = 250k.
-Hard limit: 60% = 600k.
+Force compaction at: 60% = 600k.
 ```
 
 ## Tested
@@ -269,7 +270,7 @@ sequenceDiagram
 
 </details>
 
-Two things are not in the picture. With `idle`, the compaction waits for the idle event, [`session.state`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-session-state), instead of the end of the turn. At the hard line, the mod queues step 6 itself.
+Two things are not in the picture. With `idle`, the compaction waits for the idle event, [`session.state`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-session-state), instead of the end of the turn. At the forced-compaction line, the mod queues step 6 itself.
 
 ### How the wake-up works (self-submission)
 
@@ -296,14 +297,14 @@ The key idea: the engine only counts tokens. The agent knows what it is doing. S
 - Event [`session.compact`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-session-compact): when you type `/compact` or the engine compacts, add the note to the instructions and send the wake-up.
 - Event [`command.run`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-command-run): answer `/selfcompact`.
 - Calls [`$.session.compact`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-session-compact), [`$.prompt.submit`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-prompt-submit), [`$.session.info`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-session-info) and [`$.agent.list`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-agent-list): compact, wake, read the session and see running background agents.
-- Calls [`$.state.get`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-state-get) and [`$.state.set`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-state-set) keep the queued job and the crossed levels for the session. The levels you set with `/selfcompact` live in `$.state` too, so they stay with that session. Default levels come from the `levels`, `hard` and `hints` fields in `plugin.json`.
+- Calls [`$.state.get`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-state-get) and [`$.state.set`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-state-set) keep the queued job and the crossed levels for the session. The levels you set with `/selfcompact` live in `$.state` too, so they stay with that session. Default levels come from the `levels`, `forceCompactionAt` and `hints` fields in `plugin.json`.
 - Calls [`$.session.append`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-session-append) and [`$.fs.write`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-fs-write): add the named note row, and write one small log file per event. The log never holds the note text.
 
 Files: `hooks/register.ts` is the module. `hooks/render.tsx` draws the meter. `hooks/levels.ts` holds the level logic and hint text (no imports). `hooks/levels.test.ts` and `hooks/hooks.test.ts` are the tests. Run them with `claude plugin test .`. For contributors: see [AGENTS.md](AGENTS.md).
 
 ## Limits
 
-- The forced compaction at the hard line is checked by a unit test, and by a hand-test procedure (`tests/test_forced_compaction_at_hard_level`). The automated bench does not cover it.
+- The forced compaction at the forced-compaction line is checked by a unit test, and by a hand-test procedure (`tests/test_forced_compaction`). The automated bench does not cover it.
 - Early access: the plugin uses the hooks API, which may change between Claude Code versions.
 - A compaction waits for the right moment. Under a constant stream of messages with `idle`, it waits. After 3 minutes the agent gets a notice. The note is kept.
 - At most 3 self-compactions per hour. A fourth call is refused with a message.

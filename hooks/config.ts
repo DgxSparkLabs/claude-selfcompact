@@ -3,14 +3,16 @@
 import { parseAt } from './levels'
 import type { LevelIn } from './levels'
 
-export type Block = { levels?: LevelIn[]; hard?: string | null }
-export type FileCfg = Block & { models?: [string, Block][]; effort?: Record<string, Block>; unknown?: string[] }
+export type Block = { levels?: LevelIn[]; force?: string | null; texts?: Record<string, string> }
+export type ModelBlock = Block & { effort?: Record<string, Block> }
+export type FileCfg = Block & { models?: [string, ModelBlock][]; unknown?: string[] }
 export const MAX_LEVELS = 20
 export const MAX_BYTES = 256_000
 
-const TOP_KEYS = ['levels', 'hard', 'models', 'effort']
-const BLOCK_KEYS = ['levels', 'hard']
-const LEVEL_KEYS = ['at', 'name', 'text']
+const TOP_KEYS = ['levels', 'forceCompactionAt', 'texts', 'models']
+const BLOCK_KEYS = ['levels', 'forceCompactionAt', 'texts']
+const MODEL_KEYS = [...BLOCK_KEYS, 'effort']
+const LEVEL_KEYS = ['at', 'name']
 
 function dist(a: string, b: string): number {
   const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)])
@@ -39,7 +41,6 @@ function parseLevels(list: any, where: string, unknown: string[]): { levels?: Le
     if (x && typeof x === 'object') {
       unknown.push(...unknownKeys(x, LEVEL_KEYS, `${where}level ${i + 1}: `))
       if (x.name !== undefined) { if (typeof x.name !== 'string') return { error: `${where}level ${i + 1}: "name" must be text` }; if (x.name) o.name = x.name }
-      if (x.text !== undefined) { if (typeof x.text !== 'string') return { error: `${where}level ${i + 1}: "text" must be text` }; if (x.text.trim()) o.text = x.text.trim() }
     }
     levels.push(o)
   }
@@ -50,9 +51,18 @@ function parseLevels(list: any, where: string, unknown: string[]): { levels?: Le
 function parseBlock(j: any, where: string, unknown: string[]): { cfg?: Block; error?: string } {
   const cfg: Block = {}
   if (j.levels !== undefined) { const p = parseLevels(j.levels, where, unknown); if (p.error) return { error: p.error }; cfg.levels = p.levels }
-  if (j.hard !== undefined) {
-    if (j.hard === false || j.hard === 'off') cfg.hard = null
-    else { const h = parseAt(typeof j.hard === 'number' ? String(j.hard) : j.hard); if (!h) return { error: `${where}"hard" must be "off" or a level like "90%" or "800k"` }; cfg.hard = h }
+  if (j.forceCompactionAt !== undefined) {
+    const f = j.forceCompactionAt
+    if (f === false || f === 'off') cfg.force = null
+    else { const h = parseAt(typeof f === 'number' ? String(f) : f); if (!h) return { error: `${where}"forceCompactionAt" must be "off" or a level like "90%" or "800k"` }; cfg.force = h }
+  }
+  if (j.texts !== undefined) {
+    if (!j.texts || typeof j.texts !== 'object' || Array.isArray(j.texts)) return { error: `${where}"texts" must be an object: a level ("85%" or its name) to its text` }
+    cfg.texts = {}
+    for (const [k, v] of Object.entries<any>(j.texts)) {
+      if (typeof v !== 'string') return { error: `${where}texts "${k}" must be text` }
+      if (v.trim()) cfg.texts[parseAt(k) ?? k] = v.trim()
+    }
   }
   return { cfg }
 }
@@ -60,7 +70,7 @@ function parseBlock(j: any, where: string, unknown: string[]): { cfg?: Block; er
 export function parseFileCfg(text: string): { cfg?: FileCfg; error?: string } {
   let j: any
   try { j = JSON.parse(text) } catch (err) { return { error: 'not valid JSON (' + String((err as any)?.message ?? err).slice(0, 80) + ')' } }
-  if (!j || typeof j !== 'object' || Array.isArray(j)) return { error: 'the top level must be an object like {"levels": [...], "hard": "90%"}' }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return { error: 'the top level must be an object like {"levels": [...], "forceCompactionAt": "90%"}' }
   const unknown: string[] = unknownKeys(j, TOP_KEYS, '')
   const top = parseBlock(j, '', unknown); if (top.error) return { error: top.error }
   const cfg: FileCfg = { ...top.cfg }
@@ -68,20 +78,23 @@ export function parseFileCfg(text: string): { cfg?: FileCfg; error?: string } {
     if (!j.models || typeof j.models !== 'object' || Array.isArray(j.models)) return { error: '"models" must be an object of patterns' }
     cfg.models = []
     for (const [pat, b] of Object.entries<any>(j.models)) {
+      const where = `models "${pat}": `
       if (!b || typeof b !== 'object' || Array.isArray(b)) return { error: `models "${pat}" must be an object` }
-      unknown.push(...unknownKeys(b, BLOCK_KEYS, `models "${pat}": `))
-      const p = parseBlock(b, `models "${pat}": `, unknown); if (p.error) return { error: p.error }
-      cfg.models.push([pat, p.cfg!])
-    }
-  }
-  if (j.effort !== undefined) {
-    if (!j.effort || typeof j.effort !== 'object' || Array.isArray(j.effort)) return { error: '"effort" must be an object of levels' }
-    cfg.effort = {}
-    for (const [k, b] of Object.entries<any>(j.effort)) {
-      if (!b || typeof b !== 'object' || Array.isArray(b)) return { error: `effort "${k}" must be an object` }
-      unknown.push(...unknownKeys(b, BLOCK_KEYS, `effort "${k}": `))
-      const p = parseBlock(b, `effort "${k}": `, unknown); if (p.error) return { error: p.error }
-      cfg.effort[k] = p.cfg!
+      unknown.push(...unknownKeys(b, MODEL_KEYS, where))
+      const p = parseBlock(b, where, unknown); if (p.error) return { error: p.error }
+      const mb: ModelBlock = { ...p.cfg }
+      if (b.effort !== undefined) {
+        if (!b.effort || typeof b.effort !== 'object' || Array.isArray(b.effort)) return { error: `${where}"effort" must be an object of levels` }
+        mb.effort = {}
+        for (const [k, e] of Object.entries<any>(b.effort)) {
+          const w2 = `models "${pat}" effort "${k}": `
+          if (!e || typeof e !== 'object' || Array.isArray(e)) return { error: `${w2}must be an object` }
+          unknown.push(...unknownKeys(e, BLOCK_KEYS, w2))
+          const q = parseBlock(e, w2, unknown); if (q.error) return { error: q.error }
+          mb.effort[k] = q.cfg!
+        }
+      }
+      cfg.models.push([pat, mb])
     }
   }
   if (unknown.length) cfg.unknown = unknown
@@ -96,28 +109,51 @@ export function globMatch(pattern: string, id: string): boolean {
 
 export type Scope = 'user' | 'project' | 'local'
 export type Loaded = { scope: Scope; label: string; path: string; cfg: FileCfg | null }
-export type Resolved = { levels?: LevelIn[]; hard?: string | null; sources: { levels?: string; hard?: string }; model?: string; modelSource?: string; effort?: string; notes: string[] }
-// Merge across scopes first (the nearer scope wins a key; models and effort merge per pattern / key, the nearer scope wins the same one), then pick the first model pattern that matches any reported id, then the effort block.
+export type Resolved = { levels?: LevelIn[]; force?: string | null; texts: Record<string, string>; sources: { levels?: string; force?: string }; model?: string; modelSource?: string; effort?: string }
+// A stronger block overrides a weaker one key by key: levels and force replace, texts merge per level.
+function over(weak: Block, strong: Block): Block {
+  const o: Block = { ...weak, ...(strong.levels !== undefined ? { levels: strong.levels } : {}), ...(strong.force !== undefined ? { force: strong.force } : {}) }
+  if (weak.texts || strong.texts) o.texts = { ...(weak.texts ?? {}), ...(strong.texts ?? {}) }
+  return o
+}
+// Order: merge the files first (local > project > user; models merge per pattern and effort per level, the nearer file wins the same one).
+// Then: the file default, then the first model pattern that matches any reported id, then that model's entry for the reported effort.
 export function resolveFiles(loaded: Loaded[], ids: string[], effort?: string): Resolved {
   const order: Scope[] = ['local', 'project', 'user']   // strongest first
   const files = order.map(s => loaded.find(l => l.scope === s)).filter((l): l is Loaded => !!l && !!l.cfg)
-  const r: Resolved = { sources: {}, notes: [] }
-  for (const f of [...files].reverse()) {   // weak to strong: stronger overwrites
-    if (f.cfg!.levels !== undefined) { r.levels = f.cfg!.levels; r.sources.levels = f.label }
-    if (f.cfg!.hard !== undefined) { r.hard = f.cfg!.hard; r.sources.hard = f.label }
+  const r: Resolved = { texts: {}, sources: {} }
+  let base: Block = {}
+  for (const f of [...files].reverse()) {   // weak to strong
+    const c = f.cfg!
+    if (c.levels !== undefined) r.sources.levels = f.label
+    if (c.force !== undefined) r.sources.force = f.label
+    base = over(base, c)
   }
-  const models: { pat: string; block: Block; label: string }[] = []
-  for (const f of files) for (const [pat, block] of f.cfg!.models ?? []) if (!models.some(m => m.pat === pat)) models.push({ pat, block, label: f.label })
-  const effs = new Map<string, { block: Block; label: string }>()
-  for (const f of files) for (const [k, block] of Object.entries(f.cfg!.effort ?? {})) if (!effs.has(k)) effs.set(k, { block, label: f.label })
+  const models: { pat: string; block: ModelBlock; label: string }[] = []   // nearest file's patterns first, in file order
+  for (const f of files) for (const [pat, b] of f.cfg!.models ?? []) {
+    const have = models.find(m => m.pat === pat)
+    if (!have) models.push({ pat, block: b, label: f.label })
+    else { have.block = { ...over(b, have.block), effort: mergeEffort(b.effort, have.block.effort) } }   // weaker file's block under the stronger one
+  }
+  let cur: Block = base
   const m = models.find(x => ids.some(id => id && globMatch(x.pat, id)))
-  const apply = (b: Block, what: string) => {
-    if (b.levels !== undefined) { r.levels = b.levels; r.sources.levels = what }
-    if (b.hard !== undefined) { r.hard = b.hard; r.sources.hard = what }
+  if (m) {
+    cur = over(cur, m.block); r.model = m.pat; r.modelSource = m.label
+    if (m.block.levels !== undefined) r.sources.levels = `models "${m.pat}" in ${m.label}`
+    if (m.block.force !== undefined) r.sources.force = `models "${m.pat}" in ${m.label}`
+    const e = effort !== undefined ? m.block.effort?.[effort] : undefined
+    if (e) {
+      cur = over(cur, e); r.effort = effort
+      if (e.levels !== undefined) r.sources.levels = `models "${m.pat}" effort "${effort}" in ${m.label}`
+      if (e.force !== undefined) r.sources.force = `models "${m.pat}" effort "${effort}" in ${m.label}`
+    }
   }
-  if (m) { apply(m.block, `models "${m.pat}" in ${m.label}`); r.model = m.pat; r.modelSource = m.label }
-  const e = effort !== undefined ? effs.get(effort) : undefined
-  if (e) { apply(e.block, `effort "${effort}" in ${e.label}`); r.effort = effort }
+  r.levels = cur.levels; r.force = cur.force; r.texts = cur.texts ?? {}
   return r
 }
-
+function mergeEffort(weak?: Record<string, Block>, strong?: Record<string, Block>): Record<string, Block> | undefined {
+  if (!weak && !strong) return undefined
+  const out: Record<string, Block> = { ...(weak ?? {}) }
+  for (const [k, b] of Object.entries(strong ?? {})) out[k] = out[k] ? over(out[k]!, b) : b
+  return out
+}

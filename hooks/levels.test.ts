@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { DEFAULT_LEVELS, DEFAULT_HARD, shouldForce, FORCED_NOTE, statusReport, parseAt, atTokens, resolveLevels, crossing, parseLevelArgs, nextText, meterView, wakeText, evalHints, resolveCfg, softText, firmText, urgentText, hintText, parseFileCfg, statusShort, sessionOverride } from './register'
+import { DEFAULT_LEVELS, DEFAULT_FORCE, shouldForce, FORCED_NOTE, statusReport, parseAt, atTokens, resolveLevels, crossing, parseLevelArgs, nextText, meterView, wakeText, evalHints, resolveCfg, softText, firmText, urgentText, hintText, parseFileCfg, statusShort, sessionOverride, applyTexts } from './register'
 import { globMatch, resolveFiles, MAX_LEVELS } from './config'
 import type { Loaded } from './config'
 
@@ -37,11 +37,11 @@ test('crossing: highest uncrossed fires once, marks lower ones', async () => {
   x = crossing(rs, 900_000, x.crossed); expect(x.fire).toBe(null)
   x = crossing(rs, 450_000, ['40%']); expect(x.fire).toBe(null)
 })
-test('parseLevelArgs: mix, names, hard, errors', async () => {
-  expect(parseLevelArgs(['40%', '180k', '80%'])).toEqual({ levels: [{ at: '40%' }, { at: '180k' }, { at: '80%' }], hard: undefined })
-  expect(parseLevelArgs(['early=40%', '180k', 'hard', '90%'])).toEqual({ levels: [{ name: 'early', at: '40%' }, { at: '180k' }], hard: '90%' })
-  expect(parseLevelArgs(['hard', 'off'])).toEqual({ levels: [], hard: null })
-  expect(parseLevelArgs(['40%', 'nope'])).toBe(null); expect(parseLevelArgs(['hard', 'x'])).toBe(null)
+test('parseLevelArgs: mix, names, force, errors', async () => {
+  expect(parseLevelArgs(['40%', '180k', '80%'])).toEqual({ levels: [{ at: '40%' }, { at: '180k' }, { at: '80%' }], force: undefined })
+  expect(parseLevelArgs(['early=40%', '180k', 'force', '90%'])).toEqual({ levels: [{ name: 'early', at: '40%' }, { at: '180k' }], force: '90%' })
+  expect(parseLevelArgs(['force', 'off'])).toEqual({ levels: [], force: null })
+  expect(parseLevelArgs(['40%', 'nope'])).toBe(null); expect(parseLevelArgs(['force', 'x'])).toBe(null)
 })
 test('nextText: percent shows tokens, tokens shows at, past all', async () => {
   const rs = resolveLevels([{ at: '40%' }, { at: '60%' }, { at: '700k' }], W)
@@ -50,31 +50,31 @@ test('nextText: percent shows tokens, tokens shows at, past all', async () => {
   expect(nextText(rs, 650_000)).toBe('next: level 3 at 700k')
   expect(nextText(rs, 900_000)).toBe('past all hints')
 })
-test('defaults: the 10 levels and hard 60%', async () => {
+test('defaults: the 10 levels and force 60%', async () => {
   expect(DEFAULT_LEVELS.join(' ')).toBe('25% 32% 38% 43% 47% 50% 52% 54% 56% 58%')
-  expect(DEFAULT_HARD).toBe('60%')
+  expect(DEFAULT_FORCE).toBe('60%')
   const r = resolveLevels(DEFAULT_LEVELS.map(at => ({ at })), W)
   expect(r.length).toBe(10); expect(r[9]!.name).toBe('level 10'); expect(r[0]!.tokens).toBe(250_000)
 })
-test('shouldForce: past hard, no job, not yet forced; off/unknown never', async () => {
+test('shouldForce: past force, no job, not yet forced; off/unknown never', async () => {
   expect(shouldForce(900_000, 900_000, false, false)).toBe(true)
   expect(shouldForce(899_999, 900_000, false, false)).toBe(false)
   expect(shouldForce(950_000, 900_000, true, false)).toBe(false)   // agent queued its own
   expect(shouldForce(950_000, 900_000, false, true)).toBe(false)   // once per crossing
-  expect(shouldForce(950_000, NaN, false, false)).toBe(false)      // hard off / unresolved
-  expect(FORCED_NOTE).toContain('forced at the hard line: write your own note next time')
+  expect(shouldForce(950_000, NaN, false, false)).toBe(false)      // force off / unresolved
+  expect(FORCED_NOTE).toContain('forced at the forced-compaction line: write your own note next time')
 })
-test('statusReport lists tokens, levels, fired, next, hard, job', async () => {
+test('statusReport lists tokens, levels, fired, next, force, job', async () => {
   const levels = resolveLevels([{ at: '27%' }, { at: '50%' }, { at: '90%' }], W)
   const t = Date.UTC(2026, 11, 4, 5, 14, 9)
-  const txt = statusReport({ tokens: 300_000, window: W, levels, fired: [{ name: 'level 1', at: '27%', tokens: 280_000, pct: 28, t }], hard: '90%', job: { cycle: 2, phase: 'queued', when: 'asap' }, now: t })
+  const txt = statusReport({ tokens: 300_000, window: W, levels, fired: [{ name: 'level 1', at: '27%', tokens: 280_000, pct: 28, t }], force: '90%', job: { cycle: 2, phase: 'queued', when: 'asap' }, now: t })
   expect(txt).toContain('Context: 300000 of 1000000 tokens (30%).')
   expect(txt).toContain('level 1 27% = 270000 tokens'); expect(txt).toContain('level 3 90% = 900000 tokens')
   expect(txt).toContain('level 1 at 05:14:09Z, 280000 tokens (28%)')
   expect(txt).toContain('Next level: level 2 at 50% = 500000 tokens.')
-  expect(txt).toContain('Hard limit: 90% = 900000 tokens'); expect(txt).toContain('Queued job: cycle 2, phase queued, when asap.')
-  const none = statusReport({ tokens: 950_000, window: W, levels, fired: [], hard: null, job: null, now: t })
-  expect(none).toContain('Hints fired: none yet.'); expect(none).toContain('Next level: none'); expect(none).toContain('Hard limit: off.'); expect(none).toContain('Queued job: none.')
+  expect(txt).toContain('Force compaction at: 90% = 900000 tokens'); expect(txt).toContain('Queued job: cycle 2, phase queued, when asap.')
+  const none = statusReport({ tokens: 950_000, window: W, levels, fired: [], force: null, job: null, now: t })
+  expect(none).toContain('Hints fired: none yet.'); expect(none).toContain('Next level: none'); expect(none).toContain('Force compaction at: off.'); expect(none).toContain('Queued job: none.')
 })
 
 test('meterView: text, next level, tone dim -> warn -> urgent by absolute fill, queued, no levels', async () => {
@@ -86,7 +86,7 @@ test('meterView: text, next level, tone dim -> warn -> urgent by absolute fill, 
   expect(meterView(rs, 590_000, W, true)).toEqual({ text: 'selfcompact · context 590k/1000k (59%) · no more hints · compact queued', tone: 'urgent' })
   expect(meterView([], 100_000, W, false)).toEqual({ text: 'selfcompact · context 100k/1000k (10%)', tone: 'dim' })
   expect(meterView(rs, 10, 0, false).text).toContain('(0%)')
-  const d = meterView(rs, 190_000, W, true, '60%').text   // the descriptive line: tokens/window, percent, next level with tokens, hard, queued
+  const d = meterView(rs, 190_000, W, true, '60%').text   // the descriptive line: tokens/window, percent, next level with tokens, force, queued
   for (const part of ['190k/1000k', '(19%)', 'selfcompact', 'next hint: level 1 at 25% (250k)', 'forced compact at 600k', 'compact queued']) expect(d).toContain(part)
 })
 test('wakeText: note word for word, seconds only when known', async () => {
@@ -103,20 +103,20 @@ test('evalHints: fires once, no double fire from a second path, subagent state u
   d = evalHints(rs, 100_000, { crossed: ['40%'], last: 460_000 }, NaN)        // compaction: below 70% of last = reset
   expect(d.reset).toBe(true); expect(d.crossed).toEqual([])
   d = evalHints(rs, 950_000, { crossed: ['40%', '60%', '80%'], last: 900_000 }, 900_000)
-  expect(d.fire).toBe(null); expect(d.wantHard).toBe(true)
-  d = evalHints(rs, 950_000, { crossed: ['40%', '60%', '80%'], last: 900_000, hardHinted: true }, 900_000)
-  expect(d.wantHard).toBe(false)
+  expect(d.fire).toBe(null); expect(d.wantForce).toBe(true)
+  d = evalHints(rs, 950_000, { crossed: ['40%', '60%', '80%'], last: 900_000, forceHinted: true }, 900_000)
+  expect(d.wantForce).toBe(false)
 })
 
 test('resolveCfg: session setting > userConfig > defaults; off; default', async () => {
   const dflt = DEFAULT_LEVELS.map(at => ({ at }))
-  expect(resolveCfg(null, {})).toEqual({ levels: dflt, hard: '60%', off: false })
-  expect(resolveCfg(null, { levels: '40% 180k', hard: 'off' })).toEqual({ levels: [{ at: '40%' }, { at: '180k' }], hard: null, off: false })
-  expect(resolveCfg(null, { levels: 'junk', hard: 'x' })).toEqual({ levels: dflt, hard: '60%', off: false })
-  expect(resolveCfg({ levels: [{ at: '1%' }] }, { levels: '40%' })).toEqual({ levels: [{ at: '1%' }], hard: '60%', off: false })   // one session's levels never touch another: the other passes null
-  expect(resolveCfg({ levels: [{ at: '1%' }], hard: null }, {}).hard).toBe(null)
-  expect(resolveCfg({ levels: [], hard: null, off: true }, { levels: '40%' }).off).toBe(true)
-  expect(resolveCfg(null, { hints: false })).toEqual({ levels: [], hard: null, off: true })
+  expect(resolveCfg(null, {})).toEqual({ levels: dflt, force: '60%', off: false })
+  expect(resolveCfg(null, { levels: '40% 180k', force: 'off' })).toEqual({ levels: [{ at: '40%' }, { at: '180k' }], force: null, off: false })
+  expect(resolveCfg(null, { levels: 'junk', force: 'x' })).toEqual({ levels: dflt, force: '60%', off: false })
+  expect(resolveCfg({ levels: [{ at: '1%' }] }, { levels: '40%' })).toEqual({ levels: [{ at: '1%' }], force: '60%', off: false })   // one session's levels never touch another: the other passes null
+  expect(resolveCfg({ levels: [{ at: '1%' }], force: null }, {}).force).toBe(null)
+  expect(resolveCfg({ levels: [], force: null, off: true }, { levels: '40%' }).off).toBe(true)
+  expect(resolveCfg(null, { hints: false })).toEqual({ levels: [], force: null, off: true })
   expect(resolveCfg({ levels: [{ at: '2%' }] }, { hints: false }).off).toBe(false)   // a session's own levels win over the global off
   expect(resolveCfg(null, { levels: '40%' }).levels).toEqual([{ at: '40%' }])
 })
@@ -142,27 +142,28 @@ test('hint wording by band: soft nudge, firm recommends and names the cost, urge
   expect(urg).toContain('I strongly urge you to compact now'); expect(urg).toContain('20k tokens away (at 600k)'); expect(urg).toContain('still a hint')
   for (const x of [soft, firm, urg]) expect(x).toContain('self_compact')
   expect(urgentText('H', 950_000, 900_000)).toContain('at the forced-compaction line')
-  expect(urgentText('H', 950_000, NaN)).toContain('No forced compaction is set')   // honest when the hard line is off
+  expect(urgentText('H', 950_000, NaN)).toContain('No forced compaction is set')   // honest when the force line is off
   expect(urgentText('H', 950_000, NaN)).not.toContain('tokens away')
   expect(firmText('H').length).toBeLessThan(700); expect(urgentText('H', 1, 2).length).toBeLessThan(700)
 })
 
-test('parseFileCfg: levels as text or objects, per-level text, hard off, errors are one line', async () => {
-  const ok = parseFileCfg('{"levels": ["180k", {"at": "60%", "name": "mid", "text": " Compact now. "}, 90], "hard": "off"}')
+test('parseFileCfg: levels as text or objects, texts per level, force off, errors are one line', async () => {
+  const ok = parseFileCfg('{"levels": ["180k", {"at": "60%", "name": "mid"}, 90], "texts": {"60%": " Compact now. ", "180K": "Early."}, "forceCompactionAt": "off"}')
   expect(ok.error).toBeUndefined()
-  expect(ok.cfg).toEqual({ levels: [{ at: '180k' }, { at: '60%', name: 'mid', text: 'Compact now.' }, { at: '90' }], hard: null })
-  expect(parseFileCfg('{"hard": "800k"}').cfg).toEqual({ hard: '800k' })
-  expect(parseFileCfg('{"hard": false}').cfg).toEqual({ hard: null })
+  expect(ok.cfg).toEqual({ levels: [{ at: '180k' }, { at: '60%', name: 'mid' }, { at: '90' }], force: null, texts: { '60%': 'Compact now.', '180k': 'Early.' } })
+  expect(parseFileCfg('{"forceCompactionAt": "800k"}').cfg).toEqual({ force: '800k' })
+  expect(parseFileCfg('{"forceCompactionAt": false}').cfg).toEqual({ force: null })
   expect(parseFileCfg('{}').cfg).toEqual({})
-  for (const bad of ['{nope', '[]', '{"levels": "40%"}', '{"levels": ["x"]}', '{"levels": [{"text": "a"}]}', '{"levels": [{"at": "40%", "text": 3}]}', '{"hard": "soon"}']) {
+  for (const bad of ['{nope', '[]', '{"levels": "40%"}', '{"levels": ["x"]}', '{"levels": [{"name": "a"}]}', '{"levels": [{"at": "40%", "name": 3}]}', '{"forceCompactionAt": "soon"}', '{"texts": []}', '{"texts": {"40%": 3}}']) {
     const r = parseFileCfg(bad); expect(typeof r.error).toBe('string'); expect(r.error!.includes('\n')).toBe(false); expect(r.cfg).toBeUndefined()
   }
+  expect(parseFileCfg('{"hard": "90%"}').cfg!.unknown).toEqual(["unknown key 'hard'"])   // no alias for any other name
 })
 test('resolveCfg: session > file > userConfig > defaults', async () => {
-  const file = { levels: [{ at: '10%', text: 'x' }], hard: null as string | null }
-  expect(resolveCfg(null, { levels: '40%', hard: '80%' }, file)).toEqual({ levels: [{ at: '10%', text: 'x' }], hard: null, off: false })
-  expect(resolveCfg({ levels: [{ at: '1%' }] }, {}, file)).toEqual({ levels: [{ at: '1%' }], hard: null, off: false })
-  expect(resolveCfg(null, { levels: '40%', hard: '80%' }, { hard: '70%' })).toEqual({ levels: [{ at: '40%' }], hard: '70%', off: false })
+  const file = { levels: [{ at: '10%', text: 'x' }], force: null as string | null }
+  expect(resolveCfg(null, { levels: '40%', force: '80%' }, file)).toEqual({ levels: [{ at: '10%', text: 'x' }], force: null, off: false })
+  expect(resolveCfg({ levels: [{ at: '1%' }] }, {}, file)).toEqual({ levels: [{ at: '1%' }], force: null, off: false })
+  expect(resolveCfg(null, { levels: '40%', force: '80%' }, { force: '70%' })).toEqual({ levels: [{ at: '40%' }], force: '70%', off: false })
   expect(resolveCfg(null, {}, null).levels.length).toBe(DEFAULT_LEVELS.length)
   expect(resolveCfg(null, { hints: false }, file).off).toBe(false)   // a file with levels wins over hints:false
 })
@@ -174,20 +175,20 @@ test('per-level text replaces the band text; the head line stays', async () => {
 })
 test('statusShort: two lines, no fired list, queued job only when there is one', async () => {
   const rs = resolveLevels(DEFAULT_LEVELS.map(at => ({ at })), W)
-  const a = statusShort({ tokens: 300_000, window: W, levels: rs, hard: '90%', job: null })
-  expect(a.split('\n').length).toBe(2); expect(a).toContain('300k of 1000k tokens (30%)'); expect(a).toContain('Next level: 32%'); expect(a).toContain('Hard limit: 90% = 900k.'); expect(a).not.toContain('Queued')
-  expect(statusShort({ tokens: 300_000, window: W, levels: rs, hard: null, job: { cycle: 2, phase: 'queued' } })).toContain('Hard limit: off.\nQueued job: cycle 2, phase queued, when asap.')
-  expect(statusShort({ tokens: 990_000, window: W, levels: rs, hard: null, job: null })).toContain('No level ahead.')
+  const a = statusShort({ tokens: 300_000, window: W, levels: rs, force: '90%', job: null })
+  expect(a.split('\n').length).toBe(2); expect(a).toContain('300k of 1000k tokens (30%)'); expect(a).toContain('Next level: 32%'); expect(a).toContain('Force compaction at: 90% = 900k.'); expect(a).not.toContain('Queued')
+  expect(statusShort({ tokens: 300_000, window: W, levels: rs, force: null, job: { cycle: 2, phase: 'queued' } })).toContain('Force compaction at: off.\nQueued job: cycle 2, phase queued, when asap.')
+  expect(statusShort({ tokens: 990_000, window: W, levels: rs, force: null, job: null })).toContain('No level ahead.')
 })
 
-test('parseFileCfg: models and effort blocks, unknown keys with a suggestion, caps', async () => {
-  const ok = parseFileCfg('{"levels": ["30%"], "models": {"a/*": {"levels": ["10%"], "hard": "70%"}}, "effort": {"high": {"hard": "off"}}}')
+test('parseFileCfg: models with nested effort, unknown keys with a suggestion, caps', async () => {
+  const ok = parseFileCfg('{"levels": ["30%"], "models": {"a/*": {"levels": ["10%"], "forceCompactionAt": "70%", "texts": {"10%": "Hi."}, "effort": {"high": {"forceCompactionAt": "off"}}}}}')
   expect(ok.error).toBeUndefined()
-  expect(ok.cfg!.models).toEqual([['a/*', { levels: [{ at: '10%' }], hard: '70%' }]]); expect(ok.cfg!.effort).toEqual({ high: { hard: null } })
-  const u = parseFileCfg('{"level": ["30%"], "models": {"x": {"hardd": "70%"}}, "levels": [{"at": "30%", "txt": "a"}]}')
+  expect(ok.cfg!.models).toEqual([['a/*', { levels: [{ at: '10%' }], force: '70%', texts: { '10%': 'Hi.' }, effort: { high: { force: null } } }]])
+  expect(parseFileCfg('{"effort": {"high": {}}}').cfg!.unknown).toEqual(["unknown key 'effort'"])   // effort lives inside a model
+  const u = parseFileCfg('{"level": ["30%"], "models": {"x": {"forceCompaction": "70%", "effort": {"high": {"level": []}}}}, "levels": [{"at": "30%", "nme": "a"}]}')
   expect(u.error).toBeUndefined()
-  expect(u.cfg!.unknown).toEqual(["unknown key 'level' (did you mean levels?)", "level 1: unknown key 'txt' (did you mean text?)", `models "x": unknown key 'hardd' (did you mean hard?)`])
-  expect(parseFileCfg('{"foo": 1}').cfg!.unknown).toEqual(["unknown key 'foo'"])
+  expect(u.cfg!.unknown).toEqual(["unknown key 'level' (did you mean levels?)", "level 1: unknown key 'nme' (did you mean name?)", `models "x": unknown key 'forceCompaction' (did you mean forceCompactionAt?)`, `models "x" effort "high": unknown key 'level' (did you mean levels?)`])
   const many = JSON.stringify({ levels: Array.from({ length: MAX_LEVELS + 1 }, (_, i) => `${i + 5}%`) })
   expect(parseFileCfg(many).error).toContain('at most 20 levels')
   expect(parseFileCfg(JSON.stringify({ levels: Array.from({ length: MAX_LEVELS }, (_, i) => `${i + 5}%`) })).error).toBeUndefined()
@@ -195,6 +196,7 @@ test('parseFileCfg: models and effort blocks, unknown keys with a suggestion, ca
   expect(parseFileCfg('{"levels": ["30%", "30%"]}').error).toContain('less than 1% apart')
   expect(parseFileCfg('{"levels": ["30%", "180k", "31%"]}').error).toBeUndefined()
   expect(parseFileCfg('{"models": {"a": {"levels": ["1%", "1%"]}}}').error).toContain('models "a"')
+  expect(parseFileCfg('{"models": {"a": {"effort": {"high": {"levels": ["1%", "1%"]}}}}}').error).toContain('effort "high"')
   expect(parseFileCfg('{"models": []}').error).toContain('"models" must be an object')
 })
 test('globMatch: only * and ?, whole id, case matters', async () => {
@@ -204,35 +206,48 @@ test('globMatch: only * and ?, whole id, case matters', async () => {
   expect(globMatch('Model.1', 'model.1')).toBe(false); expect(globMatch('m.1', 'mx1')).toBe(false)
 })
 const L = (scope: Loaded['scope'], cfg: any): Loaded => ({ scope, label: scope + ' file', path: '/p/' + scope, cfg })
-test('resolveFiles: merge scopes first, then the model block, then the effort block', async () => {
-  const user = L('user', { levels: [{ at: '30%' }], hard: '90%', models: [['m/*', { levels: [{ at: '11%' }] }]] })
-  const project = L('project', { levels: [{ at: '35%' }], hard: '80%' })
-  // the user's model block still applies on top of the project's top-level levels (models are picked after the merge)
+test('resolveFiles: merge scopes first, then the model block', async () => {
+  const user = L('user', { levels: [{ at: '30%' }], force: '90%', models: [['m/*', { levels: [{ at: '11%' }] }]] })
+  const project = L('project', { levels: [{ at: '35%' }], force: '80%' })
+  // the user's model block still applies on top of the project's file default (models are picked after the merge)
   let r = resolveFiles([user, project], ['m/x'])
-  expect(r.levels).toEqual([{ at: '11%' }]); expect(r.hard).toBe('80%'); expect(r.sources.levels).toContain('models "m/*" in user file')
+  expect(r.levels).toEqual([{ at: '11%' }]); expect(r.force).toBe('80%'); expect(r.sources.levels).toContain('models "m/*" in user file')
   r = resolveFiles([user, project], ['other'])
-  expect(r.levels).toEqual([{ at: '35%' }]); expect(r.sources.levels).toBe('project file'); expect(r.sources.hard).toBe('project file'); expect(r.model).toBeUndefined()
-  // the same pattern in a nearer scope wins
+  expect(r.levels).toEqual([{ at: '35%' }]); expect(r.sources.levels).toBe('project file'); expect(r.sources.force).toBe('project file'); expect(r.model).toBeUndefined()
+  // the same pattern in a nearer file wins key by key
   const local = L('local', { models: [['m/*', { levels: [{ at: '22%' }] }]] })
   expect(resolveFiles([user, project, local], ['m/x']).levels).toEqual([{ at: '22%' }])
-  // first matching pattern in order wins; the nearer scope's patterns come first
-  const a = L('project', { models: [['m/x*', { hard: '50%' }], ['m/*', { hard: '55%' }]] })
-  expect(resolveFiles([a], ['m/xy']).hard).toBe('50%')
+  // first matching pattern in order wins; the nearer file's patterns come first
+  const a = L('project', { models: [['m/x*', { force: '50%' }], ['m/*', { force: '55%' }]] })
+  expect(resolveFiles([a], ['m/xy']).force).toBe('50%')
   // either reported id can match
   expect(resolveFiles([user], ['', 'm/last']).model).toBe('m/*'); expect(resolveFiles([user], ['', '']).model).toBeUndefined()
+  // texts merge per level: the file default, then the model's
+  const t = L('user', { levels: [{ at: '30%' }], texts: { '30%': 'file', '50%': 'file50' }, models: [['m*', { texts: { '30%': 'model' } }]] })
+  expect(resolveFiles([t], ['m1']).texts).toEqual({ '30%': 'model', '50%': 'file50' }); expect(resolveFiles([t], ['zz']).texts['30%']).toBe('file')
 })
-test('resolveFiles: effort block after the model block; free-form keys; absent effort matches nothing', async () => {
-  const f = L('user', { levels: [{ at: '30%' }], models: [['m*', { levels: [{ at: '20%' }], hard: '70%' }]], effort: { high: { levels: [{ at: '10%' }] }, '3': { hard: '40%' }, 'ultra-x': { hard: null } } })
+test('resolveFiles: effort is inside a model: file default, then model, then its effort entry; free-form keys', async () => {
+  const f = L('user', { levels: [{ at: '30%' }], models: [['m*', { levels: [{ at: '20%' }], force: '70%', effort: { high: { levels: [{ at: '10%' }] }, '3': { force: '40%' }, 'ultra-x': { force: null } } }]] })
   let r = resolveFiles([f], ['m1'], 'high')
-  expect(r.levels).toEqual([{ at: '10%' }]); expect(r.hard).toBe('70%'); expect(r.effort).toBe('high')   // model, then effort on top
+  expect(r.levels).toEqual([{ at: '10%' }]); expect(r.force).toBe('70%'); expect(r.effort).toBe('high'); expect(r.sources.levels).toContain('effort "high"')   // model, then effort on top
   expect(resolveFiles([f], ['m1'], undefined).levels).toEqual([{ at: '20%' }])
-  expect(resolveFiles([f], ['zz'], '3').hard).toBe('40%')            // a numeric effort is matched as text
-  expect(resolveFiles([f], ['zz'], 'ultra-x').hard).toBe(null)       // any provider's effort name
-  expect(resolveFiles([f], ['zz'], 'low').effort).toBeUndefined()
+  expect(resolveFiles([f], ['m1'], '3').force).toBe('40%')            // a numeric effort is matched as text
+  expect(resolveFiles([f], ['m1'], 'ultra-x').force).toBe(null)       // any provider's effort name
+  expect(resolveFiles([f], ['m1'], 'low').effort).toBeUndefined()
+  expect(resolveFiles([f], ['zz'], 'high').levels).toEqual([{ at: '30%' }])   // no matching model: its effort entries are not used
+  // the same model pattern in two files: effort entries merge per level, the nearer file wins the same one
+  const p = L('project', { models: [['m*', { effort: { high: { force: '55%' } } }]] })
+  const r2 = resolveFiles([f, p], ['m1'], 'high'); expect(r2.levels).toEqual([{ at: '10%' }]); expect(r2.force).toBe('55%')
 })
-test('resolveCfg: an empty levels list in a file means no hints, and the hard line stays; session override flag', async () => {
-  expect(resolveCfg(null, {}, { levels: [] })).toEqual({ levels: [], hard: '60%', off: false })
+test('resolveCfg: an empty levels list in a file means no hints, and the force line stays; session override flag', async () => {
+  expect(resolveCfg(null, {}, { levels: [] })).toEqual({ levels: [], force: '60%', off: false })
   expect(resolveCfg(null, { hints: false }, { levels: [] }).off).toBe(false)
-  expect(resolveCfg(null, {}, { levels: [], hard: null })).toEqual({ levels: [], hard: null, off: false })
-  expect(sessionOverride(null)).toBe(false); expect(sessionOverride({ levels: [{ at: '1%' }] })).toBe(true); expect(sessionOverride({ levels: [], hard: null })).toBe(true); expect(sessionOverride({ levels: [], hard: null, off: true })).toBe(false)
+  expect(resolveCfg(null, {}, { levels: [], force: null })).toEqual({ levels: [], force: null, off: false })
+  expect(sessionOverride(null)).toBe(false); expect(sessionOverride({ levels: [{ at: '1%' }] })).toBe(true); expect(sessionOverride({ levels: [], force: null })).toBe(true); expect(sessionOverride({ levels: [], force: null, off: true })).toBe(false)
+})
+test('applyTexts: a text goes to the level with that "at" or that name; others keep none', async () => {
+  const out = applyTexts([{ at: '30%' }, { at: '180K'.toLowerCase(), name: 'early' }, { at: '70%' }], { '30%': 'a', early: 'b' })
+  expect(out).toEqual([{ at: '30%', text: 'a' }, { at: '180k', name: 'early', text: 'b' }, { at: '70%' }])
+  const lv = [{ at: '40%' }]; expect(applyTexts(lv, {})).toBe(lv)
+  expect(hintText(resolveLevels(applyTexts([{ at: '50%' }], { '50%': 'Wrap up.' }), W)[0]!, 500_000, W)).toContain('Wrap up.')
 })

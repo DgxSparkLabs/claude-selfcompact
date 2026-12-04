@@ -46,5 +46,5 @@ tc_events() { local d; d=$(tc_logdir) || return 0; ls "$d" | sed -E 's/^([0-9]+)
 tc_event()  { local d f; d=$(tc_logdir) || return 0; for f in "$d"/*-"$1".json; do [ -f "$f" ] && cat "$f" && echo; done; return 0; }   # full JSON of one kind
 tc_check()  { python3 -I "$TC_HERE/../test_setup_isolated/transcript.py" "$TC_TRANSCRIPT" "$@"; }
 tc_fresh()  { cat /proc/sys/kernel/random/uuid > "$TC_ROOT/sid"; TC_SID="$(cat "$TC_ROOT/sid")"; TC_TRANSCRIPT="$HOME/.claude/projects/$TC_SLUG/$TC_SID.jsonl"; return 0; }   # new session id; a new session gets its own scratchpad, so its event log starts empty
-tc_reset_levels() { tc_type "/sctest levels 27% 34% 42% 50% 55% 60% 65% 70% 78% 80% 82% 84% 86% 90% hard 90%"; sleep 4; }   # put the copy's levels back to the defaults; run it after any test that set its own
+tc_reset_levels() { tc_type "/sctest levels 27% 34% 42% 50% 55% 60% 65% 70% 78% 80% 82% 84% 86% 90% force 90%"; sleep 4; }   # put the copy's levels back to the defaults; run it after any test that set its own
 tc_stop()   { tmux kill-session -t "=$TC_NAME"; }                    # exact name only

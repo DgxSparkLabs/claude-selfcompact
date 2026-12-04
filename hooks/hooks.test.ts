@@ -76,9 +76,9 @@ test('an engine auto-compaction refreshes the meter even when the usage call sti
 
 // ---- the JSON file, read through the real command ----
 async function say($: any, args: string): Promise<string> { const r: any = await $.command.run({ command: 'selfcompact', args }); return String(r?.text ?? '') }
-test('the JSON file sets the levels and the hard stop, shown by /selfcompact', async ($, on) => {
+test('the JSON file sets the levels and the force stop, shown by /selfcompact', async ($, on) => {
   const box = { tokens: 100_000 }
-  usage(on, box, '{"levels": ["30%", "60%"], "hard": "95%"}')
+  usage(on, box, '{"levels": ["30%", "60%"], "forceCompactionAt": "95%"}')
   mock.clock(on)
   const t = await say($, '')
   expect(t).toContain('next hint: level 1 at 30%'); expect(t).toContain('forced compact at 950k'); expect(t).not.toContain('selfcompact.json')
@@ -106,7 +106,7 @@ test('live reload: a changed file is used at the next call, no restart', async (
   usage(on, box, '{"levels": ["30%"]}')
   mock.clock(on)
   expect(await say($, '')).toContain('next hint: level 1 at 30%')
-  setFile(USER, '{"levels": ["45%"], "hard": "off"}')   // edited while the session runs
+  setFile(USER, '{"levels": ["45%"], "forceCompactionAt": "off"}')   // edited while the session runs
   const t = await say($, '')
   expect(t).toContain('next hint: level 1 at 45%'); expect(t).not.toContain('forced compact')
   setFile(USER, '{oops')   // broken edit: reported at once, defaults apply
@@ -117,24 +117,24 @@ test('live reload: a changed file is used at the next call, no restart', async (
 })
 test('precedence: session > project > user file > defaults', async ($, on) => {
   const box = { tokens: 100_000 }
-  usage(on, box, '{"levels": ["30%"], "hard": "90%"}', '{"levels": ["35%"]}')
+  usage(on, box, '{"levels": ["30%"], "forceCompactionAt": "90%"}', '{"levels": ["35%"]}')
   mock.clock(on)
   const t = await say($, '')
   expect(t).toContain('next hint: level 1 at 35%')    // the project file wins on levels
-  expect(t).toContain('forced compact at 900k')       // the user file still gives the hard line
-  const s = await say($, 'levels 15% hard 80%')        // this session beats both files
+  expect(t).toContain('forced compact at 900k')       // the user file still gives the force line
+  const s = await say($, 'levels 15% force 80%')        // this session beats both files
   expect(s).toContain('next hint: level 1 at 15%'); expect(s).toContain('forced compact at 800k')
 })
 
 test('three file scopes: local beats project beats user, key by key', async ($, on) => {
   const box = { tokens: 100_000 }
-  usage(on, box, '{"levels": ["30%"], "hard": "90%"}', '{"levels": ["35%"], "hard": "80%"}', '{"hard": "70%"}')
+  usage(on, box, '{"levels": ["30%"], "forceCompactionAt": "90%"}', '{"levels": ["35%"], "forceCompactionAt": "80%"}', '{"forceCompactionAt": "70%"}')
   mock.clock(on)
   const t = await say($, '')
   expect(t).toContain('next hint: level 1 at 35%')        // project levels beat user levels
-  expect(t).toContain('forced compact at 700k')           // local hard beats project and user
+  expect(t).toContain('forced compact at 700k')           // local force beats project and user
   const all = await say($, 'status all')
-  expect(all).toContain('levels from project file'); expect(all).toContain('hard line from local file')
+  expect(all).toContain('levels from project file'); expect(all).toContain('forceCompactionAt from local file')
 })
 test('session override: shown in the short line, undone by levels reset', async ($, on) => {
   const box = { tokens: 100_000 }
@@ -150,7 +150,7 @@ test('session override: shown in the short line, undone by levels reset', async 
 })
 test('a model block applies when the engine reports a matching id; status all prints both ids', async ($, on) => {
   const box = { tokens: 100_000, model: 'gw/small-fast-7' }
-  usage(on, box, '{"levels": ["30%"], "models": {"gw/small-*": {"levels": ["12%"], "hard": "off"}, "gw/big*": {"levels": ["50%"]}}}')
+  usage(on, box, '{"levels": ["30%"], "models": {"gw/small-*": {"levels": ["12%"], "forceCompactionAt": "off"}, "gw/big*": {"levels": ["50%"]}}}')
   mock.clock(on)
   const t = await say($, '')
   expect(t).toContain('next hint: level 1 at 12%'); expect(t).not.toContain('forced compact')
@@ -173,7 +173,7 @@ test('empty levels list: no hints from files; levels above the window are marked
   usage(on, box, '{"levels": []}')
   mock.clock(on)
   const t = await say($, '')
-  expect(t).not.toContain('next hint'); expect(t).toContain('forced compact at 600k')   // the hard line still follows its default
+  expect(t).not.toContain('next hint'); expect(t).toContain('forced compact at 600k')   // the force line still follows its default
   expect(await say($, 'status all')).toContain('empty list: no hints')
   setFile(USER, '{"levels": ["2m", "30%"]}')
   expect(await say($, 'status all')).toContain('past engine auto-compact (window 1000k): level 2 (2m)')
@@ -212,7 +212,7 @@ test('/config plugin fields: a change applies live; files and the session overri
   usage(on, box)
   mock.clock(on)
   expect(await say($, '')).toContain('next hint: level 1 at 25%')            // built-in
-  await setRow($, 'levels', '40% 50%'); await setRow($, 'hard', '80%')
+  await setRow($, 'levels', '40% 50%'); await setRow($, 'forceCompactionAt', '80%')
   const t = await say($, '')
   expect(t).toContain('next hint: level 1 at 40%'); expect(t).toContain('forced compact at 800k')   // no restart, no wait
   expect(await say($, 'status all')).toContain('levels from plugin settings (/config)')

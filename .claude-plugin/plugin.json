@@ -1,6 +1,6 @@
 {
  "name": "selfcompact",
- "version": "0.8.1",
+ "version": "0.9.0",
  "description": "The agent compacts itself with judgment: context hints at every model request and tool result at any mix of token or percent levels, a self_compact tool with a note to self and a choice of when (asap, idle, after_agents), and one wake-up turn afterwards.",
  "types": "./types/index.d.ts",
  "userConfig": {
@@ -10,10 +10,10 @@
    "description": "Hint levels for every session, space separated: 25% 40% 180k (a number with k, m or %). Empty = the built-in 10 levels. Applies at once. A selfcompact.json file or /selfcompact levels overrides it. Per-level hint text is set in the JSON file.",
    "default": ""
   },
-  "hard": {
+  "forceCompactionAt": {
    "type": "string",
-   "title": "hard line",
-   "description": "Forced-compaction line: 60%, 800k, or off. Empty = 60%. Applies at once. A selfcompact.json file or /selfcompact levels overrides it.",
+   "title": "force compaction at",
+   "description": "Context level at which the mod forces a compaction: 60%, 800k, or off. Empty = 60%. Applies at once. A selfcompact.json file or /selfcompact levels overrides it.",
    "default": ""
   },
   "hints": {

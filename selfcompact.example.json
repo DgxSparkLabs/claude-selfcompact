@@ -1,15 +1,17 @@
 {
-  "levels": [
-    "40%",
-    { "at": "180k", "name": "early", "text": "Compact soon, at a natural pause." },
-    "70%",
-    { "at": "85%", "text": "Compact now. Write the note first." }
-  ],
-  "hard": "92%",
-  "models": {
-    "my-gateway/small-*": { "levels": ["30%", "45%"], "hard": "70%" }
+  "levels": ["40%", { "at": "180k", "name": "early" }, "70%", "85%"],
+  "forceCompactionAt": "92%",
+  "texts": {
+    "early": "Compact soon, at a natural pause.",
+    "85%": "Compact now. Write the note first."
   },
-  "effort": {
-    "high": { "levels": ["25%", "40%"] }
+  "models": {
+    "my-gateway/small-*": {
+      "levels": ["30%", "45%"],
+      "forceCompactionAt": "70%",
+      "effort": {
+        "high": { "levels": ["25%", "40%"] }
+      }
+    }
   }
 }

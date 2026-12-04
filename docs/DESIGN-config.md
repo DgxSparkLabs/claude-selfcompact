@@ -19,7 +19,7 @@ People run Claude Code with other providers, gateways and model catalogs. So:
 - A model rule is a glob the person writes (`*` any run, `?` one character). It must match the whole id. `gw/small-*` matches `gw/small-fast-7`. To match a prefix, end the pattern with `*`.
 - Patterns are matched against the ids the engine reports: `$.session.model()` and the `model` of the last main-agent request. Either one can match. `status all` prints both.
 - The window size comes from the engine (`$.session.usage().context.window`) every time. Never from a table.
-- Effort keys are free strings. The mod matches the key against the effort the engine reports on a request, written as text (a number `3` matches the key `"3"`). `low` and `high` are only examples in the docs.
+- Effort keys are free strings inside a model. The mod matches the key against the effort the engine reports on a request, written as text (a number `3` matches the key `"3"`). `low` and `high` are only examples in the docs.
 - An unknown model, or a model no pattern matches, gets the settings that are not inside a model block. That is not an error.
 
 ## Scopes
@@ -39,10 +39,10 @@ The project folder is `$.session.root()`. If the engine reports a `configRoot` f
 
 ## The plugin fields in Claude Code's menu
 
-Source: the plugin-authoring reference and types. Each non-secret `userConfig` field is a row in the `/config` menu with the key `<plugin>.<field>` (`selfcompact.levels`, `.hard`, `.hints`). `/plugin install` also shows a screen for them. A change reloads the hooks module with new `options`, and `$.config.list()` returns the row values live. There is also a `config.set` event.
+Source: the plugin-authoring reference and types. Each non-secret `userConfig` field is a row in the `/config` menu with the key `<plugin>.<field>` (`selfcompact.levels`, `.forceCompactionAt`, `.hints`). `/plugin install` also shows a screen for them. A change reloads the hooks module with new `options`, and `$.config.list()` returns the row values live. There is also a `config.set` event.
 
 - The mod reads the rows with `$.config.list()` (cached for one second) and drops the cache at once on a `config.set` event for a `selfcompact.*` key. So a change applies at the next check, with no restart, and the row above the prompt redraws.
-- Exposed: `levels` (text), `hard` (text), `hints` (toggle). Per-level text is not exposed: a row holds one value, and a list of objects does not fit. The JSON file is the place for it.
+- Exposed: `levels` (text), `forceCompactionAt` (text), `hints` (toggle). Per-level texts are not exposed: a row holds one value, and a map does not fit. The JSON file is the place for it.
 - Precedence: plugin fields stay below the files. Reason: a file can be specific (a project, a machine, a model) and a menu row is one global value. If a person sets both, the specific one should win, and a global menu row should not override a project's rule.
 - To keep this from being silent, `status all` says "plugin setting ... is overridden by a more specific source" whenever a menu value is set and a file or the session wins.
 - `hints` off turns hints and the forced compaction off unless a file or the session sets levels. A person who set levels in a file asked for hints.
@@ -51,33 +51,37 @@ Source: the plugin-authoring reference and types. Each non-secret `userConfig` f
 
 ```json
 {
-  "levels": ["25%", "40%", { "at": "55%", "text": "Compact now." }],
-  "hard": "60%",
+  "levels": ["25%", "40%", "55%"],
+  "forceCompactionAt": "60%",
+  "texts": { "55%": "Compact now." },
   "models": {
-    "gw/small-fast-*": { "levels": ["30%", "45%"], "hard": "70%" },
-    "gw/big-*": { "hard": "off" }
-  },
-  "effort": {
-    "high": { "levels": [{ "at": "20%", "text": "Compact early." }] }
+    "gw/small-fast-*": {
+      "levels": ["30%", "45%"],
+      "forceCompactionAt": "70%",
+      "effort": { "high": { "levels": ["20%", "35%"] } }
+    },
+    "gw/big-*": { "forceCompactionAt": "off" }
   }
 }
 ```
 
-A block (`models` entry or `effort` entry) can set `levels` and `hard`. Texts live inside `levels` entries.
+The top level is the file's default. A `models` entry is that model's default. An `effort` entry sits inside a model, because effort is a property of a model: a pattern that matches no model never uses an effort entry. A block (the top level, a model, an effort entry) can set `levels`, `forceCompactionAt` and `texts`. A model can also set `effort`.
+
+`texts` maps a level (its `at` such as `"55%"`, or its name) to the text the agent gets there. A level with no text gets the default text for its band.
 
 ## Order of work
 
-1. Merge across scopes first. For `levels` and `hard`, the nearer scope that sets the key wins. A stronger `levels` list replaces the weaker list. It does not add to it.
-2. `models` merge per pattern. The nearer scope wins the same pattern. Patterns are tried in this order: the nearest scope's patterns in file order, then the next scope's.
-3. The first pattern that matches any reported id wins. Its `levels` and `hard` replace the merged values.
-4. Then the `effort` block whose key equals the reported effort, merged per key the same way. It applies on top of the model block.
-5. Then the session override, if any, replaces both.
+1. Merge across scopes first. For `levels` and `forceCompactionAt`, the nearer scope that sets the key wins. A stronger `levels` list replaces the weaker list. It does not add to it. `texts` merge per level.
+2. `models` merge per pattern. The nearer scope wins the same key inside the same pattern, and effort entries merge per effort name. Patterns are tried in this order: the nearest scope's patterns in file order, then the next scope's.
+3. Start from the file default. The first pattern that matches any reported id applies on top: its `levels` and `forceCompactionAt` replace, its `texts` merge.
+4. Then that model's `effort` entry for the reported effort applies on top the same way.
+5. Then the session override, if any, replaces `levels` and `forceCompactionAt`.
 
-Decision: merge first, then pick the model block. So a user-file model block still applies on top of a project file's top-level levels. A person who wants a project to beat it writes the same pattern in the project file.
+So a user-file model block still applies on top of a project file's default. A person who wants a project to beat it writes the same pattern in the project file.
 
 ## Decisions on project files
 
-- A project file may carry hint `text` and a `hard` line. Both apply. There are no trust switches. This is on purpose: a team can share its text and its forced-compact line.
+- A project file may carry hint `texts` and a `forceCompactionAt` line. Both apply. There are no trust switches. This is on purpose: a team can share its text and its forced-compact line.
 - The risk is real: a cloned repo's `.claude/selfcompact.json` can send its text to your agent and force compactions. So:
   - README has a "Security" section that says so and says to review the file like any project config.
   - When a session starts in a project that has a project file or a local file in use, the mod shows one toast. It names the file path and says the settings can send text to the agent and force compactions.
@@ -93,7 +97,7 @@ Decision: merge first, then pick the model block. So a user-file model block sti
 | Window | `$.session.usage().context.window` | The window the engine measures against, the compaction window when it is smaller than the model's. Changes with the model. |
 | Project folder | `$.session.root()`, or `configRoot` of `$.session.info()` | |
 
-Past the engine's compaction window: a token level or a hard line larger than that window can never fire before the engine compacts. `status all` marks it "past engine auto-compact". Percent levels never exceed the window.
+Past the engine's compaction window: a token level or a forced-compaction line larger than that window can never fire before the engine compacts. `status all` marks it "past engine auto-compact". Percent levels never exceed the window.
 
 ## Which setting is active, and why
 
@@ -102,14 +106,14 @@ Past the engine's compaction window: a token level or a hard line larger than th
 ```
 Settings:
   levels from project file
-  hard line from local file
+  forceCompactionAt from local file
   model: session says gw/small-fast-7; last request says gw/small-fast-7; matched "gw/small-*" in user file
-  effort: high; matched block "high"
+  effort: high; matched entry "high"
 ```
 
 It also lists file problems, unknown keys, and levels past the engine's compaction window.
 
-The short line stays short. It adds `(session override)` when this session's own levels or hard line are set. `/selfcompact levels reset` removes the override.
+The short line stays short. It adds `(session override)` when this session's own levels or forced-compaction line are set. `/selfcompact levels reset` removes the override.
 
 ## Files, live
 
@@ -129,11 +133,11 @@ Rule for all: say it in one line, never stop the agent.
 - **Unknown keys.** The file still applies. The keys are listed in `status all` with a suggestion (`unknown key 'level' (did you mean levels?)`) and shown in one toast per file version. Older installs can read newer files this way.
 - **Conflicting scopes.** Not an error. The nearer scope wins. `status all` shows the source.
 - **Unknown model id.** Settings outside model blocks. No message.
-- **Effort not reported.** Effort blocks never match. `status all` says "not reported yet".
+- **Effort not reported.** A model's effort entries never match. `status all` says "not reported yet".
 - **Window changes mid-session** (model switch). Percent levels resolve again and the crossed set is reset. This already exists in `evalHints`. A token level keeps its value.
-- **Level above the hard line.** Kept, but it cannot fire before the forced compaction.
-- **Empty level list.** `"levels": []` in a file means no hints from files. The hard line still follows `hard`. Leave the key out to inherit. To turn everything off use `/selfcompact levels off`, or `"levels": [], "hard": "off"`.
-- **Hard off.** `"hard": "off"` or `false`. No forced compaction.
+- **Level above the forced-compaction line.** Kept, but it cannot fire before the forced compaction.
+- **Empty level list.** `"levels": []` in a file means no hints from files. The forced-compaction line still follows `forceCompactionAt`. Leave the key out to inherit. To turn everything off use `/selfcompact levels off`, or `"levels": [], "forceCompactionAt": "off"`.
+- **Force compaction off.** `"forceCompactionAt": "off"` or `false`. No forced compaction.
 - **Permission error or unreadable file.** Handled as a bad file. One line says "could not be read".
 - **Huge file.** Over 256 KB is a bad file, with one line. A config is a few lines.
 - **Two sessions, one file.** Both read it and both see a change at their next check. The mod writes nothing. Session settings are per session.
@@ -149,8 +153,8 @@ Cut for now (decision): no code-loading provider and no extension event. Files a
 ## UX choices
 
 - One JSON shape in every scope.
-- Plain names: `levels`, `hard`, `text`, `models`, `effort`.
-- `models` and `effort` are objects. The key is what the person types.
+- Plain names: `levels`, `forceCompactionAt`, `texts`, `models`, `effort`.
+- `models` and `effort` are objects. The key is what the person types. Effort sits inside its model.
 - The short line stays short. Detail is asked for.
 - Errors name the file, because a person may have three.
 - No UI to edit config. A file is easy to copy, share and review.

@@ -4,18 +4,18 @@ This file is for a new contributor or coding agent. It is enough to start work w
 
 ## What the mod is
 
-selfcompact is a Claude Code mod (a plugin with a hooks module that runs inside the session). The agent watches its own context size, gets hints at set levels, and decides when to compact. It calls the `self_compact` tool with a note to itself. The mod compacts after the turn ends, then wakes the agent with the note. At a hard line the mod queues a compaction itself. User docs are in `README.md`.
+selfcompact is a Claude Code mod (a plugin with a hooks module that runs inside the session). The agent watches its own context size, gets hints at set levels, and decides when to compact. It calls the `self_compact` tool with a note to itself. The mod compacts after the turn ends, then wakes the agent with the note. At a forced-compaction line the mod queues a compaction itself. User docs are in `README.md`.
 
 ## File layout
 
 | Path | What it is |
 |---|---|
-| `.claude-plugin/plugin.json` | Manifest: name, version, `userConfig` fields (`levels`, `hard`, `hints`). |
+| `.claude-plugin/plugin.json` | Manifest: name, version, `userConfig` fields (`levels`, `forceCompactionAt`, `hints`). |
 | `.claude-plugin/marketplace.json` | Marketplace entry. Keep its version equal to `plugin.json`. |
 | `.claude-plugin/types/` | Written by Claude Code on first load. Git ignores it. Do not edit. |
 | `hooks/hooks.json` | Names the one hooks module: `./register.ts`. |
 | `hooks/register.ts` | The module: hooks, tools, the `/selfcompact` command, state, the JSON config reader. |
-| `hooks/config.ts` | Pure config logic: parse a JSON file, caps, unknown keys, globs, merge scopes, model and effort blocks. |
+| `hooks/config.ts` | Pure config logic: parse a JSON file, caps, unknown keys, globs, merge scopes, models with nested effort entries. |
 | `hooks/levels.ts` | Pure logic with no imports: level parsing, bands, hint text, the README table. |
 | `hooks/render.tsx` | The meter cell above the prompt. |
 | `hooks/levels.test.ts` | Unit tests of the pure logic. |
@@ -34,7 +34,7 @@ selfcompact is a Claude Code mod (a plugin with a hooks module that runs inside 
 1. You need only the `claude` CLI. The mod is TypeScript that Claude Code runs itself; there is no build step.
 2. Start a session with the working copy: `claude --plugin-dir <path to this clone>`. Do this in a scratch folder, not in a session that does real work.
 3. Edit `hooks/register.ts` or the other hook files. Reload the plugin in the running session (`/reload-plugins`; if your version lacks it, restart the session) to load the change. A reload while a compaction is queued is handled: the job lives in session state.
-4. Use `/selfcompact levels 1% 2% hard off` to get hints early. `/selfcompact` shows context use; `/selfcompact status all` shows everything.
+4. Use `/selfcompact levels 1% 2% force off` to get hints early. `/selfcompact` shows context use; `/selfcompact status all` shows everything.
 
 Design rules that matter when you change code:
 
@@ -65,7 +65,7 @@ All pictures are SVG, made with `console2svg` (a command-line tool that turns te
   3. The copy has other names (`/sctest`, `selfcompact-test`). Replace them in the saved text with the real names. Replace the scratch path with `~/demo`. Drop any line that shows account or usage information. Check the result for private text before you keep it.
   4. Write the frames as an asciicast v2 file (a JSON header line, then `[seconds, "o", "<clear screen + frame>"]` lines). Render a still with `console2svg cast file.cast -o out.svg` (a one-frame cast) and the recording with `console2svg cast file.cast -v -o out.svg`.
   5. Open every picture and look at it before you commit it.
-- `media/levels/ladder.svg` is drawn from the constants in `hooks/levels.ts` (default levels, hard line, band limits): a one-frame cast with coloured bars. Redo it when they change.
+- `media/levels/ladder.svg` is drawn from the constants in `hooks/levels.ts` (default levels, forced-compaction line, band limits): a one-frame cast with coloured bars. Redo it when they change.
 - `media/settings/settings.svg` is `selfcompact.example.json` with colours, as a one-frame cast. Redo it when the example changes.
 - `media/tests/` holds a recording of a hand test, made the same way.
 - Redo a picture when the behaviour on screen changes.
@@ -98,7 +98,7 @@ Status output is short by default (see `README.md`). Hand tests that need the fu
 
 ## Config precedence
 
-Strongest first: `/selfcompact levels` (this session) > `.claude/selfcompact.local.json` > `.claude/selfcompact.json` > user file `selfcompact.json` (Claude config folder) > plugin `userConfig` fields > built-in defaults. Files are merged key by key, then the first matching `models` glob and the `effort` key apply (`resolveFiles` in `hooks/config.ts`, pure). Files are re-read when their modification time changes (`readOne` in `hooks/register.ts`); a bad edit keeps the file's last good copy. Project files may carry text and a hard line on purpose; the README has a Security section and the mod toasts once at session start. The plugin fields (`levels`, `hard`, `hints`) are rows in the `/config` menu (`selfcompact.<field>`), read with `$.config.list()` and applied live through the `config.set` hook; they sit below the files. Full rules: `docs/DESIGN-config.md`. The row above the prompt is one text, built by `meterView` and stored in the meter atom wherever it is written. `$.ui.status` is not used.
+Strongest first: `/selfcompact levels` (this session) > `.claude/selfcompact.local.json` > `.claude/selfcompact.json` > user file `selfcompact.json` (Claude config folder) > plugin `userConfig` fields > built-in defaults. Files are merged key by key, then the file default, the first matching `models` glob and that model's `effort` entry apply (`resolveFiles` in `hooks/config.ts`, pure). Files are re-read when their modification time changes (`readOne` in `hooks/register.ts`); a bad edit keeps the file's last good copy. Project files may carry text and a forced-compaction line on purpose; the README has a Security section and the mod toasts once at session start. The plugin fields (`levels`, `forceCompactionAt`, `hints`) are rows in the `/config` menu (`selfcompact.<field>`), read with `$.config.list()` and applied live through the `config.set` hook; they sit below the files. Full rules: `docs/DESIGN-config.md`. The row above the prompt is one text, built by `meterView` and stored in the meter atom wherever it is written. `$.ui.status` is not used.
 
 ## Commits
 

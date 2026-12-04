@@ -20,11 +20,11 @@ Time: about 3 minutes. Cost: a few small haiku turns.
    tc_wait_idle
    N0=$(tc_check results | grep -o 'Context: [0-9]*' | tail -1 | grep -o '[0-9]*$'); echo $N0
    ```
-2. Set two levels just above the context, and no hard line (tokens, not percent, so a small step crosses them):
+2. Set two levels just above the context, and no forced-compaction line (tokens, not percent, so a small step crosses them):
    ```
-   tc_type "/sctest levels $((N0+2000)) $((N0+6500)) hard off"
+   tc_type "/sctest levels $((N0+2000)) $((N0+6500)) force off"
    ```
-   The screen shows a line `levels: level 1 ..., level 2 ...; hard off`.
+   The screen shows a line `levels: level 1 ..., level 2 ...; force off`.
 3. Grow the context with real tool calls, one per message, waiting between them:
    ```
    tc_type "Read the file f1.txt with the Read tool, then say done."; tc_wait_idle
