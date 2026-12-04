@@ -3,7 +3,7 @@ import { test, expect, mock } from 'claude-code/testing'
 // Hook-level tests: the engine below the mod is stubbed with `on`; the mod's own hooks run for real.
 const MSG: any = { role: 'user', text: 'hi', toolUses: [] }
 async function meter($: any): Promise<string> {
-  const ui = await $.ui.mount({ plugin: 'selfcompact', component: 'BesidePrompt', requestId: 'm', props: { maxColumns: 60 }, surface: 'terminal' })
+  const ui = await $.ui.mount({ plugin: 'selfcompact', component: 'AbovePrompt', requestId: 'm', props: {}, surface: 'terminal' })
   const t = await ui.find({ type: 'Text' }); await ui.unmount(); return String(t?.text ?? '')
 }
 const WINDOW = 1_000_000
