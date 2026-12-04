@@ -2,14 +2,16 @@
 // Rules: docs/DESIGN-config.md. No model ids, effort names or window sizes are built in.
 import { parseAt } from './levels'
 import type { LevelIn } from './levels'
+import type { Moment } from './moments'
 
 export type Block = { levels?: LevelIn[]; force?: string | null; texts?: Record<string, string> }
 export type ModelBlock = Block & { effort?: Record<string, Block> }
-export type FileCfg = Block & { models?: [string, ModelBlock][]; unknown?: string[] }
+export type FileCfg = Block & { models?: [string, ModelBlock][]; goodMoments?: Moment[]; unknown?: string[] }
 export const MAX_LEVELS = 20
 export const MAX_BYTES = 256_000
 
-const TOP_KEYS = ['levels', 'forceCompactionAt', 'texts', 'models']
+const TOP_KEYS = ['$schema', 'levels', 'forceCompactionAt', 'texts', 'models', 'goodMoments']
+const MOMENT_KEYS = ['name', 'pattern', 'tool']
 const BLOCK_KEYS = ['levels', 'forceCompactionAt', 'texts']
 const MODEL_KEYS = [...BLOCK_KEYS, 'effort']
 const LEVEL_KEYS = ['at', 'name']
@@ -97,6 +99,23 @@ export function parseFileCfg(text: string): { cfg?: FileCfg; error?: string } {
       cfg.models.push([pat, mb])
     }
   }
+  if (j.goodMoments !== undefined) {
+    if (j.goodMoments === false) cfg.goodMoments = []
+    else {
+      if (!Array.isArray(j.goodMoments)) return { error: '"goodMoments" must be a list of { name, pattern } or false' }
+      cfg.goodMoments = []
+      for (const [i, m] of j.goodMoments.entries()) {
+        const w = `goodMoments ${i + 1}: `
+        if (!m || typeof m !== 'object' || Array.isArray(m)) return { error: `${w}must be an object` }
+        unknown.push(...unknownKeys(m, MOMENT_KEYS, w))
+        if (typeof m.name !== 'string' || !m.name.trim()) return { error: `${w}"name" must be text` }
+        if (typeof m.pattern !== 'string') return { error: `${w}"pattern" must be a regular expression as text` }
+        try { new RegExp(m.pattern, 'm') } catch { return { error: `${w}"pattern" is not a valid regular expression` } }
+        if (m.tool !== undefined && typeof m.tool !== 'string') return { error: `${w}"tool" must be text` }
+        cfg.goodMoments.push({ name: m.name.trim(), pattern: m.pattern, ...(m.tool ? { tool: m.tool } : {}) })
+      }
+    }
+  }
   if (unknown.length) cfg.unknown = unknown
   return { cfg }
 }
@@ -109,7 +128,7 @@ export function globMatch(pattern: string, id: string): boolean {
 
 export type Scope = 'user' | 'project' | 'local'
 export type Loaded = { scope: Scope; label: string; path: string; cfg: FileCfg | null }
-export type Resolved = { levels?: LevelIn[]; force?: string | null; texts: Record<string, string>; sources: { levels?: string; force?: string }; model?: string; modelSource?: string; effort?: string }
+export type Resolved = { levels?: LevelIn[]; force?: string | null; texts: Record<string, string>; goodMoments?: Moment[]; sources: { levels?: string; force?: string }; model?: string; modelSource?: string; effort?: string }
 // A stronger block overrides a weaker one key by key: levels and force replace, texts merge per level.
 function over(weak: Block, strong: Block): Block {
   const o: Block = { ...weak, ...(strong.levels !== undefined ? { levels: strong.levels } : {}), ...(strong.force !== undefined ? { force: strong.force } : {}) }
@@ -127,6 +146,7 @@ export function resolveFiles(loaded: Loaded[], ids: string[], effort?: string): 
     const c = f.cfg!
     if (c.levels !== undefined) r.sources.levels = f.label
     if (c.force !== undefined) r.sources.force = f.label
+    if (c.goodMoments !== undefined) r.goodMoments = c.goodMoments   // the nearer file replaces the whole list
     base = over(base, c)
   }
   const models: { pat: string; block: ModelBlock; label: string }[] = []   // nearest file's patterns first, in file order

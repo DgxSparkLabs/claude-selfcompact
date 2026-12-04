@@ -1,4 +1,5 @@
 {
+  "$schema": "https://raw.githubusercontent.com/DgxSparkLabs/claude-selfcompact/master/selfcompact.schema.json",
   "levels": ["40%", { "at": "180k", "name": "early" }, "70%", "85%"],
   "forceCompactionAt": "92%",
   "texts": {

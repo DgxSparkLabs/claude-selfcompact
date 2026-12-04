@@ -1,0 +1,171 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/DgxSparkLabs/claude-selfcompact/master/selfcompact.schema.json",
+  "title": "selfcompact settings",
+  "description": "Settings file for the selfcompact Claude Code mod: selfcompact.json (user), .claude/selfcompact.json (project) or .claude/selfcompact.local.json (this machine and project).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "levels": {
+      "$ref": "#/definitions/levels"
+    },
+    "forceCompactionAt": {
+      "$ref": "#/definitions/forceCompactionAt"
+    },
+    "texts": {
+      "$ref": "#/definitions/texts"
+    },
+    "models": {
+      "description": "Per model. Each key is a pattern: an exact model id or a glob (* any run, ? one character) that must match the whole id. The first matching pattern wins.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/model"
+      }
+    },
+    "goodMoments": {
+      "description": "Natural breaks that trigger the line \"a good moment to compact\" after a Bash result, once the context is past the first level (one line per crossing, at most one in ten minutes). A list replaces the built-in patterns (commit, push, passing tests); false turns the line off.",
+      "anyOf": [
+        {
+          "enum": [
+            false
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "pattern"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "pattern": {
+                "type": "string",
+                "description": "A JavaScript regular expression, matched per line (multiline)."
+              },
+              "tool": {
+                "type": "string",
+                "description": "Only for this tool's results, for example Bash."
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "at": {
+      "description": "A context level: a percent of the window (\"60%\"), a token count with k or m (\"180k\", \"1.5m\"), or plain tokens (\"180000\").",
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+)?(%|[kKmM])?$"
+    },
+    "levels": {
+      "description": "Where hints fire. At most 20. Percent levels must be at least 1% apart. An empty list means no hints from files.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/at"
+          },
+          {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          {
+            "type": "object",
+            "required": [
+              "at"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/at"
+                  },
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "forceCompactionAt": {
+      "description": "The level at which the mod forces a compaction, or \"off\".",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/at"
+        },
+        {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        {
+          "enum": [
+            "off",
+            false
+          ]
+        }
+      ]
+    },
+    "texts": {
+      "description": "The text the agent gets at a level. The key is the level (\"85%\") or its name.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "levels": {
+          "$ref": "#/definitions/levels"
+        },
+        "forceCompactionAt": {
+          "$ref": "#/definitions/forceCompactionAt"
+        },
+        "texts": {
+          "$ref": "#/definitions/texts"
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "levels": {
+          "$ref": "#/definitions/levels"
+        },
+        "forceCompactionAt": {
+          "$ref": "#/definitions/forceCompactionAt"
+        },
+        "texts": {
+          "$ref": "#/definitions/texts"
+        },
+        "effort": {
+          "description": "Per thinking level of this model. Each key is the effort name the engine reports (any text, such as \"high\").",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/block"
+          }
+        }
+      }
+    }
+  }
+}
