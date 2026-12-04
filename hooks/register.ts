@@ -274,7 +274,13 @@ async function ev($: any, kind: string, data: any = {}) {
 }
 async function getJob($: any): Promise<Job | null> { return (await read($, jobAtom)) ?? null }
 async function getMeta($: any): Promise<Meta> { return await read($, metaAtom) }
-async function tokensNow($: any): Promise<number> { try { return ((await $.session.usage()).context.tokens as number) ?? 0 } catch { return 0 } }
+// The window the engine measures against (the one /context shows, which CLAUDE_CODE_AUTO_COMPACT_WINDOW or a settings value can lower), else the model's own.
+async function usageNow($: any): Promise<{ tokens?: number; window: number }> {
+  const { context } = await $.session.usage({ breakdown: 'summary' })
+  const w = context.breakdown?.rawMaxTokens
+  return { tokens: context.tokens, window: w > 0 ? w : context.window }
+}
+async function tokensNow($: any): Promise<number> { try { return ((await usageNow($)).tokens as number) ?? 0 } catch { return 0 } }
 async function sessionId($: any): Promise<string> { try { return String(await $.session.id()) } catch { try { return String((await $.session.info()).sessionId ?? '') } catch { return '' } } }
 async function tell($: any, text: string): Promise<boolean> { try { await $.prompt.submit({ text, wait: false } as any); return true } catch (err) { await ev($, 'tell.fail', { msg: String((err as any)?.message ?? err).slice(0, 120) }); return false } }
 
@@ -312,7 +318,7 @@ async function wake($: any, job: Job, secs?: number, tokensAfter?: number) {
 // The meter after ANY compaction (the mod's own, /compact, or an engine auto-compaction): use the compaction's own tokensAfter when known; else refresh now and once more after a short wait, since usage can still be stale.
 async function meterAfterCompact($: any, tokensAfter?: number) {
   if (typeof tokensAfter === 'number' && Number.isFinite(tokensAfter)) {
-    try { const { context } = await $.session.usage(); const c = await getCfg($); await setMeter($, c.off ? [] : resolveLevels(c.levels, context.window), tokensAfter, context.window) } catch { await refreshMeter($) }
+    try { const context = await usageNow($); const c = await getCfg($); await setMeter($, c.off ? [] : resolveLevels(c.levels, context.window), tokensAfter, context.window) } catch { await refreshMeter($) }
   } else { await refreshMeter($); later($, AFTER_MS, () => refreshMeter($)) }
 }
 
@@ -367,7 +373,7 @@ async function recover($: any, job: Job) {
 async function maybeForce($: any) {
   try {
     const c = await getCfg($); if (c.off || !c.force) return
-    const { context } = await $.session.usage()
+    const context = await usageNow($)
     const tokens = context.tokens ?? 0, forceTok = atTokens(c.force, context.window)
     const h = await getHints($)
     if (!shouldForce(tokens, forceTok, !!(await getJob($)), !!h.forced)) return
@@ -422,7 +428,7 @@ type Via = { main: boolean; deliverable: boolean; via: 'tool' | 'step'; deliver?
 // The one hint check for both paths. Serialized, so a level fires once whichever path sees it first. Returns the hint text when it was delivered (the tool path puts it in the result's context; the step path's `deliver` already stored it as a row).
 async function checkHints($: any, v: Via): Promise<string | null> {
   return locked(async () => {
-    const { context } = await $.session.usage()
+    const context = await usageNow($)
     const tokens = context.tokens ?? 0, window = context.window
     const c = await getCfg($), rs = resolveLevels(c.levels, window)
     const h = await getHints($)
@@ -452,7 +458,7 @@ async function setMeter($: any, rs: RLevel[], tokens: number, window: number) {
 }
 
 async function refreshMeter($: any) {
-  try { const { context } = await $.session.usage(); const c = await getCfg($); await setMeter($, c.off ? [] : resolveLevels(c.levels, context.window), context.tokens ?? 0, context.window) } catch { /* meter only */ }
+  try { const context = await usageNow($); const c = await getCfg($); await setMeter($, c.off ? [] : resolveLevels(c.levels, context.window), context.tokens ?? 0, context.window) } catch { /* meter only */ }
 }
 
 function parseWhen(w: any): When { const x = String(w ?? '').trim().toLowerCase(); return x === 'idle' || x === 'after_agents' ? x : 'asap' }
@@ -500,7 +506,7 @@ async function goodMoment($: any, tool: string, r: any): Promise<string | null> 
     const c = await getCfg($); if (c.off || !c.levels.length) return null
     const moments = lastInfo?.res.goodMoments ?? DEFAULT_MOMENTS
     const name = matchMoment(tool, resultText(r), moments); if (!name) return null
-    const { context } = await $.session.usage()
+    const context = await usageNow($)
     const first = resolveLevels(c.levels, context.window)[0]
     if (!first || (context.tokens ?? 0) < first.tokens) return null
     const h = await getHints($)
@@ -554,7 +560,7 @@ export const register: Register = (on, options) => {
 
   on('tool.run', { tool: 'mcp__selfcompact__selfcompact_status' }, async ($, e) => {
     try {
-      const { context } = await $.session.usage()
+      const context = await usageNow($)
       const c = await getCfg($), h = await getHints($), job = await getJob($)
       const tokens = context.tokens ?? 0
       const a = { tokens, window: context.window, levels: resolveLevels(c.levels, context.window), force: c.force, job: job ? { cycle: job.cycle, phase: job.phase, when: job.when } : null }
@@ -650,7 +656,7 @@ export const register: Register = (on, options) => {
       }
     }
     await refreshMeter($)   // the row above the prompt follows a changed level list at once
-    const { context } = await $.session.usage()
+    const context = await usageNow($)
     const meta = await getMeta($)
     const c = await getCfg($), rs = resolveLevels(c.levels, context.window)
     const list = rs.map(l => `${l.name} ${l.at.endsWith('%') ? `${l.at} = ${fmt(l.tokens)}` : `${fmt(l.tokens)} = ${l.pct}%`}`).join(', ')

@@ -326,7 +326,7 @@ Files: `hooks/register.ts` is the module. `hooks/render.tsx` draws the meter. `h
 - At most 3 self-compactions per hour. A fourth call is refused with a message.
 - The note is capped at 200,000 characters. Do not put secrets in it. It goes to the summarizer.
 - The log folder is a `selfcompact-log` folder inside the session's own scratch folder. If the session has no scratch folder, there is no log. Nothing else breaks.
-- With levels in percent, the mod needs the window size. If Claude Code does not report it, those levels are skipped.
+- With levels in percent, the mod needs the window size. If Claude Code does not report it, those levels are skipped. The window is the one Claude Code measures the session against (the one `/context` shows, lowered by `CLAUDE_CODE_AUTO_COMPACT_WINDOW` or the settings), not a table by model name.
 
 ## Health check
 

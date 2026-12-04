@@ -15,11 +15,11 @@ const USER = '/h/.claude/selfcompact.json', PROJ = '.claude/selfcompact.json', L
 // the engine turns a relative path into one under the working folder: map it back
 function key(p: string): string { return p.startsWith('/h/') ? p : p.endsWith('/.claude/selfcompact.local.json') ? LOCAL : p.endsWith('/.claude/selfcompact.json') ? PROJ : p }
 function setFile(path: string, text: string | null) { if (text === null) delete files[path]; else files[path] = { text, mtime: (files[path]?.mtime ?? 0) + 1 } }
-function usage(on: any, box: { tokens: number; model?: string }, file: string | null = null, project: string | null = null, local: string | null = null) {
+function usage(on: any, box: { tokens: number; model?: string; engineWindow?: number }, file: string | null = null, project: string | null = null, local: string | null = null) {
   for (const k of Object.keys(files)) delete files[k]
   toasts.length = 0
   setFile(USER, file); setFile(PROJ, project); setFile(LOCAL, local)
-  on('session.usage', () => ({ value: { context: { tokens: box.tokens, window: WINDOW } } }))
+  on('session.usage', (_: any, e: any) => ({ value: { context: { tokens: box.tokens, window: WINDOW, ...(e?.breakdown && box.engineWindow ? { breakdown: { rawMaxTokens: box.engineWindow } } : {}) } } }))
   on('session.id', () => ({ value: 's1' }))
   on('session.info', () => ({ value: {} }))
   on('fs.write', () => ({ value: {} }))
@@ -173,6 +173,13 @@ test('empty levels list: no hints from files; levels above the window are marked
   expect(await say($, 'status all')).toContain('empty list: no hints')
   setFile(USER, '{"levels": ["2m", "30%"]}')
   expect(await say($, 'status all')).toContain('past engine auto-compact (window 1000k): level 2 (2m)')
+})
+test('levels use the window the engine measures against, not the model name or the model window', async ($, on) => {
+  const box = { tokens: 100_000, model: 'haiku', engineWindow: 200_000 }
+  usage(on, box, '{"levels": ["75%"]}')
+  mock.clock(on)
+  const t = await say($, '')
+  expect(t).toContain('100k/200k (50%)'); expect(t).toContain('next hint: level 1 at 75% (150k)')   // 75% of 200k, not 750k of 1000k
 })
 test('session start warns once when a project or local file is in use, naming the file', async ($, on) => {
   const box = { tokens: 100_000 }
