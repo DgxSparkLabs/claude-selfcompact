@@ -16,6 +16,8 @@ selfcompact is a Claude Code mod (a plugin with a hooks module that runs inside 
 | `hooks/hooks.json` | Names the one hooks module: `./register.ts`. |
 | `hooks/register.ts` | The module: hooks, tools, the `/selfcompact` command, state, the JSON config reader. |
 | `hooks/config.ts` | Pure config logic: parse a JSON file, caps, unknown keys, globs, merge scopes, models with nested effort entries. |
+| `hooks/moments.ts` | Pure: the natural-break patterns and the once-per-crossing rule. |
+| `hooks/note.ts` | Pure: the check on the note given to `self_compact`. |
 | `hooks/levels.ts` | Pure logic with no imports: level parsing, bands, hint text, the README table. |
 | `hooks/render.tsx` | The meter cell above the prompt. |
 | `hooks/levels.test.ts` | Unit tests of the pure logic. |
@@ -23,6 +25,9 @@ selfcompact is a Claude Code mod (a plugin with a hooks module that runs inside 
 | `hooks/levels-table.test.ts` | Keeps the shape of the README hint table. |
 | `.github/workflows/sanity.yml` | Daily health check and alert (see below). |
 | `tools/check-readme-table.sh` | Fails when the README hint table differs from the code. |
+| `selfcompact.schema.json` | JSON Schema of the config file. `hooks/schema.ts` is generated from it and from the example (`python3 tools/sync_config_files.py --write`) because tests cannot read files. |
+| `tests/real_session_check.sh` | Automatic check in a real Claude Code session in `tmux` (see below). |
+| `tools/release.sh` | Release notes from the commits since the last tag, and the tag and release commands. |
 | `tools/levels-table.ts` | Prints the README table of default levels and hint text (`bun tools/levels-table.ts`). |
 | `selfcompact.example.json` | Example of the JSON config (user file `selfcompact.json` in the Claude config folder, or `.claude/selfcompact.json` in a project). |
 | `tests/` | Hand-test procedures for an agent with a shell, one folder each. Start at `tests/README.md`. |
@@ -98,7 +103,15 @@ Status output is short by default (see `README.md`). Hand tests that need the fu
 
 ## Config precedence
 
-Strongest first: `/selfcompact levels` (this session) > `.claude/selfcompact.local.json` > `.claude/selfcompact.json` > user file `selfcompact.json` (Claude config folder) > plugin `userConfig` fields > built-in defaults. Files are merged key by key, then the file default, the first matching `models` glob and that model's `effort` entry apply (`resolveFiles` in `hooks/config.ts`, pure). Files are re-read when their modification time changes (`readOne` in `hooks/register.ts`); a bad edit keeps the file's last good copy. Project files may carry text and a forced-compaction line on purpose; the README has a Security section and the mod toasts once at session start. The plugin fields (`levels`, `forceCompactionAt`, `hints`) are rows in the `/config` menu (`selfcompact.<field>`), read with `$.config.list()` and applied live through the `config.set` hook; they sit below the files. Full rules: `docs/DESIGN-config.md`. The row above the prompt is one text, built by `meterView` and stored in the meter atom wherever it is written. `$.ui.status` is not used.
+Strongest first: `/selfcompact levels` (this session) > `.claude/selfcompact.local.json` > `.claude/selfcompact.json` > user file `selfcompact.json` (Claude config folder) > plugin `userConfig` fields > built-in defaults. Files are merged key by key, then the file default, the first matching `models` glob and that model's `effort` entry apply (`resolveFiles` in `hooks/config.ts`, pure). Files are re-read when their modification time changes (`readOne` in `hooks/register.ts`); a bad edit keeps the file's last good copy. Project files may carry text and a forced-compaction line on purpose; the README has a Security section and the mod toasts once at session start. The plugin fields (`levels`, `forceCompactionAt`, `hints`) are rows in the `/config` menu; they arrive as `options` of `register` and a change reloads the module, so they apply live.config.list()` and applied live through the `config.set` hook; they sit below the files. Full rules: `docs/DESIGN-config.md`. The row above the prompt is one text, built by `meterView` and stored in the meter atom wherever it is written. `$.ui.status` is not used.
+
+## The real-session check
+
+`bash tests/real_session_check.sh [output folder]` needs no person. It builds the isolated copy, starts Claude Code in `tmux` (own socket), sends keys, reads the screen, asserts text, saves a picture per step (`steps/NN-name.svg`, `.png`, `.cast`, `.txt`) and a recording (`recording.svg`), cleans up, and exits 0 or 1. Without `console2svg` it writes the `.cast` files only. It skips with a message when there is no login or API key. A weekly workflow (`.github/workflows/real-session.yml`) runs it and uploads the folder as an artifact. When a step fails, open the picture of that step first. A bug it finds gets a unit test in `hooks/*.test.ts` where the kit can show it. `tests/release_script_check.sh` checks `tools/release.sh` in a throwaway repo.
+
+## Release
+
+`bash tools/release.sh` checks the repo (validate, tests, schema sync, gitleaks, version equal in both manifests, clean tree), writes the notes from the commits since the last `v*` tag, and prints the tag and release commands. `--publish` runs them (needs push rights and `gh`). Bump the version in `plugin.json`, `marketplace.json` and the README first.
 
 ## Commits
 

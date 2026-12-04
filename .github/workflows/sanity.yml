@@ -40,6 +40,12 @@ jobs:
       - name: Run the tests
         run: claude plugin test .
 
+      - name: Config files and generated schema module agree
+        run: python3 tools/sync_config_files.py --check
+
+      - name: Release script check
+        run: bash tests/release_script_check.sh
+
       - name: Set up Bun (runs the table script)
         uses: oven-sh/setup-bun@v2
 

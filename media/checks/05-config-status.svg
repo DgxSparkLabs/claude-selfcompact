@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="956.8" height="556" viewBox="0 0 956.8 556" role="img" aria-label="console2svg output">
+<style>
+.c2.c { font-family: "JetBrains Mono","Cascadia Mono","Segoe UI Mono","Noto Sans Mono","SFMono-Regular",Menlo,Consolas,"DejaVu Sans Mono","Liberation Mono",monospace; font-size: 14px; }
+.c2 text { white-space: pre; dominant-baseline: alphabetic; }
+.c2 .q { shape-rendering: crispEdges; }
+.c2 .aa{fill:#FEFEFE;font-weight:bold}
+.c2 .ab{fill:#949494}
+.c2 .ac{fill:#FFFFFF}
+.c2 .ad{fill:#d4d4d4}
+.c2 .ae{fill:#00AFD7}
+.c2 .af{fill:#FFD700}
+</style><defs><pattern id="c2-redacted-stripe" patternUnits="userSpaceOnUse" width="8" height="8"><path d="M0 0h8v8H0z" fill="#1e1e1e"/><path d="M-2,2 L2,-2 M0,8 L8,0 M6,10 L10,6" stroke="#d4d4d4" stroke-width="2" opacity="0.3"/></pattern></defs><defs>
+<linearGradient id="c2bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#1a1d2e"/><stop offset="100%" stop-color="#252840"/></linearGradient>
+</defs>
+<rect width="956.8" height="556" fill="url(#c2bg)"/>
+<rect width="956.8" height="556" fill="#1e1e1e"/>
+<g class="c2 c" transform="translate(8 8)">
+<rect width="940.8" height="540" fill="#1e1e1e"/>
+<rect class="q" x="16.8" width="50.4" height="18" fill="#000000" stroke="#000000" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<rect class="q" y="126" width="75.6" height="18" fill="#3A3A3A" stroke="#3A3A3A" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<rect class="q" y="180" width="218.4" height="18" fill="#3A3A3A" stroke="#3A3A3A" stroke-width="2" vector-effect="non-scaling-stroke"/>
+</g>
+<g class="c2 c" xml:space="preserve" transform="translate(8 8)">
+<text class="aa" x="92.4" y="14" textLength="92.4">Claude Code</text>
+<text class="ab" x="193.2" y="14" textLength="67.2">v2.1.336</text>
+<text class="ab" x="92.4" y="32" textLength="50.4">~/demo</text>
+<text class="ab" y="86" textLength="8.4">●</text>
+<text class="ab" x="16.8" y="86" textLength="806.4">selfcompact: options changed — reloaded (9 hooks: ui.render, session.start, tool.run, turn.step,</text>
+<text class="ab" x="16.8" y="104" textLength="613.2">turn.complete, session.state, session.load, session.compact, command.run)</text>
+<text class="ab" y="140" textLength="8.4">❯</text>
+<text class="ac" x="16.8" y="140" textLength="58.8">/config</text>
+<text class="ab" x="16.8" y="158" textLength="25.2">⎿  </text>
+<text class="ad" x="42" y="158" textLength="277.2">Changed hint levels (selfcompact)</text>
+<text class="ab" y="194" textLength="8.4">❯</text>
+<text class="ac" x="16.8" y="194" textLength="193.2">/selfcompact status all</text>
+<text class="ab" x="16.8" y="212" textLength="25.2">⎿  </text>
+<text class="ad" x="42" y="212" textLength="394.8">selfcompact: Context: 0 of 1000000 tokens (0%).</text>
+<text class="ad" x="42" y="230" textLength="546">Levels: level 1 15% = 150000 tokens; level 2 90% = 900000 tokens.</text>
+<text class="ad" x="42" y="248" textLength="184.8">Hints fired: none yet.</text>
+<text class="ad" x="42" y="266" textLength="361.2">Next level: level 1 at 15% = 150000 tokens.</text>
+<text class="ad" x="42" y="284" textLength="613.2">Force compaction at: 60% = 600000 tokens; past it a compaction is forced.</text>
+<text class="ad" x="42" y="302" textLength="142.8">Queued job: none.</text>
+<text class="ad" x="42" y="320" textLength="75.6">Cycles: 0</text>
+<text class="ad" x="42" y="338" textLength="75.6">Settings:</text>
+<text class="ad" x="58.8" y="356" textLength="310.8">levels from plugin settings (/config)</text>
+<text class="ad" x="58.8" y="374" textLength="336">forceCompactionAt from built-in defaults</text>
+<text class="ad" x="58.8" y="392" textLength="882">model: session says claude-haiku-5-5; last request says none yet; no pattern matched (top-level settings)</text>
+<text class="ad" x="58.8" y="410" textLength="201.6">effort: not reported yet</text>
+<text class="ae" y="428" textLength="789.6">selfcompact · context 0/1000k (0%) · next hint: level 1 at 15% (150k) · forced compact at 600k</text>
+<text class="ab" x="907.2" y="428" textLength="25.2">[-]</text>
+<text class="ad" y="482" textLength="16.8">❯ </text>
+<text class="af" x="16.8" y="518" textLength="126">⏵⏵ auto mode on</text>
+<text class="ab" x="151.2" y="518" textLength="268.8">(shift+tab to cycle) · ← 1 agent</text>
+<rect class="q" x="16.8" width="8.4" height="9" fill="#D78787" stroke="#D78787" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<rect class="q" x="50.4" width="8.4" height="9" fill="#D78787" stroke="#D78787" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<rect class="q" x="12.6" width="4.2" height="18" fill="#D78787" stroke="#D78787" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<rect class="q" x="25.2" width="25.2" height="18" fill="#D78787" stroke="#D78787" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<rect class="q" x="58.8" width="8.4" height="18" fill="#D78787" stroke="#D78787" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<rect class="q" x="16.8" y="9" width="4.2" height="9" fill="#D78787" stroke="#D78787" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<rect class="q" x="50.4" y="9" width="4.2" height="9" fill="#D78787" stroke="#D78787" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<rect class="q" x="12.6" y="18" width="4.2" height="9" fill="#D78787" stroke="#D78787" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<rect class="q" x="21" y="18" width="4.2" height="9" fill="#D78787" stroke="#D78787" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<rect class="q" x="54.6" y="18" width="4.2" height="9" fill="#D78787" stroke="#D78787" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<rect class="q" x="63" y="18" width="4.2" height="9" fill="#D78787" stroke="#D78787" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<path d="M0 458.5H940.8V459.5H0ZM0 494.5H940.8V495.5H0Z" fill="#808080"/>
+</g>
+</svg>

@@ -12,7 +12,11 @@ An agent can read a `TEST.md`, run the commands, and report a result. The tests 
 4. A test that sets its own levels leaves them in the copy's store. Run `tc_reset_levels` before the next test, or a leftover low forced-compaction line forces compactions in it.
 5. Do not type test commands into a session that does real work.
 
-## Automated checks
+## Automatic checks
+
+`bash tests/real_session_check.sh` runs a real Claude Code session in `tmux` and checks the row above the prompt, `/config`, the model and effort. It needs no person, saves a picture of each step and a recording, and exits 0 or 1. `bash tests/release_script_check.sh` checks `tools/release.sh`. The folders below are procedures for an agent or a person to follow.
+
+## Unit and hook tests
 
 Before the hand tests, `claude plugin test .` runs the unit and hook tests (no model needed). The same command runs every day in GitHub Actions (`.github/workflows/sanity.yml`) against the newest Claude Code, together with `claude plugin validate .` and a check that the README hint table matches the code. See "Health check" in the main README.
 

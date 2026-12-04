@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="956.8" height="376" viewBox="0 0 956.8 376" role="img" aria-label="console2svg output">
+<svg xmlns="http://www.w3.org/2000/svg" width="956.8" height="412" viewBox="0 0 956.8 412" role="img" aria-label="console2svg output">
 <style>
 .c2.c { font-family: "JetBrains Mono","Cascadia Mono","Segoe UI Mono","Noto Sans Mono","SFMono-Regular",Menlo,Consolas,"DejaVu Sans Mono","Liberation Mono",monospace; font-size: 14px; }
 .c2 text { white-space: pre; dominant-baseline: alphabetic; }
@@ -11,76 +11,77 @@
 </style><defs><pattern id="c2-redacted-stripe" patternUnits="userSpaceOnUse" width="8" height="8"><path d="M0 0h8v8H0z" fill="#1e1e1e"/><path d="M-2,2 L2,-2 M0,8 L8,0 M6,10 L10,6" stroke="#d4d4d4" stroke-width="2" opacity="0.3"/></pattern></defs><defs>
 <linearGradient id="c2bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#1a1d2e"/><stop offset="100%" stop-color="#252840"/></linearGradient>
 </defs>
-<rect width="956.8" height="376" fill="url(#c2bg)"/>
-<rect width="956.8" height="376" fill="#1e1e1e"/>
+<rect width="956.8" height="412" fill="url(#c2bg)"/>
+<rect width="956.8" height="412" fill="#1e1e1e"/>
 <g class="c2 c" transform="translate(8 8)">
-<rect width="940.8" height="360" fill="#1e1e1e"/>
+<rect width="940.8" height="396" fill="#1e1e1e"/>
 </g>
 <g class="c2 c" xml:space="preserve" transform="translate(8 8)">
 <text class="aa" y="14" textLength="8.4">$</text>
 <text class="ab" x="16.8" y="14" textLength="235.2">cat .claude/selfcompact.json</text>
 <text class="ab" y="32" textLength="8.4">{</text>
-<text class="ac" x="16.8" y="50" textLength="67.2">&quot;levels&quot;</text>
-<text class="ab" x="84" y="50" textLength="25.2">: [</text>
-<text class="ad" x="33.6" y="68" textLength="42">&quot;40%&quot;</text>
-<text class="ab" x="75.6" y="68" textLength="8.4">,</text>
-<text class="ab" x="33.6" y="86" textLength="8.4">{</text>
-<text class="ac" x="50.4" y="86" textLength="33.6">&quot;at&quot;</text>
-<text class="ab" x="84" y="86" textLength="8.4">:</text>
-<text class="ad" x="100.8" y="86" textLength="50.4">&quot;180k&quot;</text>
-<text class="ab" x="151.2" y="86" textLength="8.4">,</text>
-<text class="ac" x="168" y="86" textLength="50.4">&quot;name&quot;</text>
-<text class="ab" x="218.4" y="86" textLength="8.4">:</text>
-<text class="ad" x="235.2" y="86" textLength="58.8">&quot;early&quot;</text>
-<text class="ab" x="294" y="86" textLength="8.4">,</text>
-<text class="ac" x="310.8" y="86" textLength="50.4">&quot;text&quot;</text>
-<text class="ab" x="361.2" y="86" textLength="8.4">:</text>
-<text class="ad" x="378" y="86" textLength="294">&quot;Compact soon, at a natural pause.&quot;</text>
-<text class="ab" x="680.4" y="86" textLength="16.8">},</text>
-<text class="ad" x="33.6" y="104" textLength="42">&quot;70%&quot;</text>
-<text class="ab" x="75.6" y="104" textLength="8.4">,</text>
-<text class="ab" x="33.6" y="122" textLength="8.4">{</text>
-<text class="ac" x="50.4" y="122" textLength="33.6">&quot;at&quot;</text>
-<text class="ab" x="84" y="122" textLength="8.4">:</text>
-<text class="ad" x="100.8" y="122" textLength="42">&quot;85%&quot;</text>
-<text class="ab" x="142.8" y="122" textLength="8.4">,</text>
-<text class="ac" x="159.6" y="122" textLength="50.4">&quot;text&quot;</text>
-<text class="ab" x="210" y="122" textLength="8.4">:</text>
-<text class="ad" x="226.8" y="122" textLength="302.4">&quot;Compact now. Write the note first.&quot;</text>
-<text class="ab" x="537.6" y="122" textLength="8.4">}</text>
-<text class="ab" x="16.8" y="140" textLength="16.8">],</text>
-<text class="ac" x="16.8" y="158" textLength="50.4">&quot;hard&quot;</text>
-<text class="ab" x="67.2" y="158" textLength="8.4">:</text>
-<text class="ad" x="84" y="158" textLength="42">&quot;92%&quot;</text>
-<text class="ab" x="126" y="158" textLength="8.4">,</text>
+<text class="ac" x="16.8" y="50" textLength="75.6">&quot;$schema&quot;</text>
+<text class="ab" x="92.4" y="50" textLength="8.4">:</text>
+<text class="ad" x="109.2" y="50" textLength="226.8">&quot;…/selfcompact.schema.json&quot;</text>
+<text class="ab" x="336" y="50" textLength="8.4">,</text>
+<text class="ac" x="16.8" y="68" textLength="67.2">&quot;levels&quot;</text>
+<text class="ab" x="84" y="68" textLength="25.2">: [</text>
+<text class="ad" x="109.2" y="68" textLength="42">&quot;40%&quot;</text>
+<text class="ab" x="151.2" y="68" textLength="25.2">, {</text>
+<text class="ac" x="184.8" y="68" textLength="33.6">&quot;at&quot;</text>
+<text class="ab" x="218.4" y="68" textLength="8.4">:</text>
+<text class="ad" x="235.2" y="68" textLength="50.4">&quot;180k&quot;</text>
+<text class="ab" x="285.6" y="68" textLength="8.4">,</text>
+<text class="ac" x="302.4" y="68" textLength="50.4">&quot;name&quot;</text>
+<text class="ab" x="352.8" y="68" textLength="8.4">:</text>
+<text class="ad" x="369.6" y="68" textLength="58.8">&quot;early&quot;</text>
+<text class="ab" x="436.8" y="68" textLength="16.8">},</text>
+<text class="ad" x="462" y="68" textLength="42">&quot;70%&quot;</text>
+<text class="ab" x="504" y="68" textLength="8.4">,</text>
+<text class="ad" x="520.8" y="68" textLength="42">&quot;85%&quot;</text>
+<text class="ab" x="562.8" y="68" textLength="16.8">],</text>
+<text class="ac" x="16.8" y="86" textLength="159.6">&quot;forceCompactionAt&quot;</text>
+<text class="ab" x="176.4" y="86" textLength="8.4">:</text>
+<text class="ad" x="193.2" y="86" textLength="42">&quot;92%&quot;</text>
+<text class="ab" x="235.2" y="86" textLength="8.4">,</text>
+<text class="ac" x="16.8" y="104" textLength="58.8">&quot;texts&quot;</text>
+<text class="ab" x="75.6" y="104" textLength="25.2">: {</text>
+<text class="ac" x="33.6" y="122" textLength="58.8">&quot;early&quot;</text>
+<text class="ab" x="92.4" y="122" textLength="8.4">:</text>
+<text class="ad" x="109.2" y="122" textLength="294">&quot;Compact soon, at a natural pause.&quot;</text>
+<text class="ab" x="403.2" y="122" textLength="8.4">,</text>
+<text class="ac" x="33.6" y="140" textLength="42">&quot;85%&quot;</text>
+<text class="ab" x="75.6" y="140" textLength="8.4">:</text>
+<text class="ad" x="92.4" y="140" textLength="302.4">&quot;Compact now. Write the note first.&quot;</text>
+<text class="ab" x="16.8" y="158" textLength="16.8">},</text>
 <text class="ac" x="16.8" y="176" textLength="67.2">&quot;models&quot;</text>
 <text class="ab" x="84" y="176" textLength="25.2">: {</text>
 <text class="ac" x="33.6" y="194" textLength="168">&quot;my-gateway/small-*&quot;</text>
 <text class="ab" x="201.6" y="194" textLength="25.2">: {</text>
-<text class="ac" x="235.2" y="194" textLength="67.2">&quot;levels&quot;</text>
-<text class="ab" x="302.4" y="194" textLength="25.2">: [</text>
-<text class="ad" x="327.6" y="194" textLength="42">&quot;30%&quot;</text>
-<text class="ab" x="369.6" y="194" textLength="8.4">,</text>
-<text class="ad" x="386.4" y="194" textLength="42">&quot;45%&quot;</text>
-<text class="ab" x="428.4" y="194" textLength="16.8">],</text>
-<text class="ac" x="453.6" y="194" textLength="50.4">&quot;hard&quot;</text>
-<text class="ab" x="504" y="194" textLength="8.4">:</text>
-<text class="ad" x="520.8" y="194" textLength="42">&quot;70%&quot;</text>
-<text class="ab" x="571.2" y="194" textLength="8.4">}</text>
-<text class="ab" x="16.8" y="212" textLength="16.8">},</text>
-<text class="ac" x="16.8" y="230" textLength="67.2">&quot;effort&quot;</text>
-<text class="ab" x="84" y="230" textLength="25.2">: {</text>
-<text class="ac" x="33.6" y="248" textLength="50.4">&quot;high&quot;</text>
-<text class="ab" x="84" y="248" textLength="25.2">: {</text>
-<text class="ac" x="117.6" y="248" textLength="67.2">&quot;levels&quot;</text>
-<text class="ab" x="184.8" y="248" textLength="25.2">: [</text>
-<text class="ad" x="210" y="248" textLength="42">&quot;25%&quot;</text>
-<text class="ab" x="252" y="248" textLength="8.4">,</text>
-<text class="ad" x="268.8" y="248" textLength="42">&quot;40%&quot;</text>
-<text class="ab" x="310.8" y="248" textLength="25.2">] }</text>
-<text class="ab" x="16.8" y="266" textLength="8.4">}</text>
-<text class="ab" y="284" textLength="8.4">}</text>
-<text class="ae" y="320" textLength="688.8"># Levels, hint text, the forced-compact line, and blocks per model and per effort.</text>
-<text class="ae" y="338" textLength="504"># It applies live: save the file and the next check uses it.</text>
+<text class="ac" x="50.4" y="212" textLength="67.2">&quot;levels&quot;</text>
+<text class="ab" x="117.6" y="212" textLength="25.2">: [</text>
+<text class="ad" x="142.8" y="212" textLength="42">&quot;30%&quot;</text>
+<text class="ab" x="184.8" y="212" textLength="8.4">,</text>
+<text class="ad" x="201.6" y="212" textLength="42">&quot;45%&quot;</text>
+<text class="ab" x="243.6" y="212" textLength="16.8">],</text>
+<text class="ac" x="50.4" y="230" textLength="159.6">&quot;forceCompactionAt&quot;</text>
+<text class="ab" x="210" y="230" textLength="8.4">:</text>
+<text class="ad" x="226.8" y="230" textLength="42">&quot;70%&quot;</text>
+<text class="ab" x="268.8" y="230" textLength="8.4">,</text>
+<text class="ac" x="50.4" y="248" textLength="67.2">&quot;effort&quot;</text>
+<text class="ab" x="117.6" y="248" textLength="25.2">: {</text>
+<text class="ac" x="67.2" y="266" textLength="50.4">&quot;high&quot;</text>
+<text class="ab" x="117.6" y="266" textLength="25.2">: {</text>
+<text class="ac" x="151.2" y="266" textLength="67.2">&quot;levels&quot;</text>
+<text class="ab" x="218.4" y="266" textLength="25.2">: [</text>
+<text class="ad" x="243.6" y="266" textLength="42">&quot;25%&quot;</text>
+<text class="ab" x="285.6" y="266" textLength="8.4">,</text>
+<text class="ad" x="302.4" y="266" textLength="42">&quot;40%&quot;</text>
+<text class="ab" x="344.4" y="266" textLength="25.2">] }</text>
+<text class="ab" x="50.4" y="284" textLength="8.4">}</text>
+<text class="ab" x="33.6" y="302" textLength="8.4">}</text>
+<text class="ab" x="16.8" y="320" textLength="8.4">}</text>
+<text class="ab" y="338" textLength="8.4">}</text>
+<text class="ae" y="374" textLength="940.8"># The file default, then a model, then that model&apos;s effort. It applies live: save it and the next check uses it.</text>
 </g>
 </svg>

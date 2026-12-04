@@ -1,0 +1,88 @@
+name: Real session check
+
+# Weekly check in a real Claude Code session (tmux, a small model): the row above the prompt, /config, model and effort.
+# It needs a model, so it needs the repository secret ANTHROPIC_API_KEY. Without it the job skips with a clear line.
+# No secret is added by this file. The output (pictures, recording, logs) is uploaded as a workflow artifact.
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      ran: ${{ steps.gate.outputs.ran }}
+      claude_version: ${{ steps.version.outputs.version }}
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - name: Is there a model to use?
+        id: gate
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "skipped: no ANTHROPIC_API_KEY secret"
+            echo "ran=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ran=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out
+        if: steps.gate.outputs.ran == 'true'
+        uses: actions/checkout@v4
+
+      - name: Install tmux and the newest Claude Code
+        if: steps.gate.outputs.ran == 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq tmux
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Print the Claude Code version
+        id: version
+        if: steps.gate.outputs.ran == 'true'
+        run: |
+          claude --version
+          echo "version=$(claude --version | head -n 1)" >> "$GITHUB_OUTPUT"
+
+      - name: Run the real-session check
+        if: steps.gate.outputs.ran == 'true'
+        run: bash tests/real_session_check.sh "$RUNNER_TEMP/real-session-out"
+
+      - name: Upload pictures, recording and logs
+        if: always() && steps.gate.outputs.ran == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-session-check
+          path: ${{ runner.temp }}/real-session-out
+          if-no-files-found: warn
+
+  alert:
+    needs: check
+    if: ${{ always() && needs.check.outputs.ran == 'true' && github.event_name == 'schedule' && needs.check.result != 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Sanity check failed
+    steps:
+      - name: Open or update the issue, with a link to the run and its artifacts
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          step=$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '[.jobs[] | select(.name=="check") | .steps[] | select(.conclusion=="failure") | .name][0] // "unknown"')
+          version="${{ needs.check.outputs.claude_version }}"
+          body="The weekly real-session check failed.
+
+          - Claude Code version: ${version:-unknown}
+          - Failing step: $step
+          - Run, with the pictures, recording and logs under Artifacts (artifact real-session-check): $run_url"
+          num=$(gh issue list --state open --limit 100 --json number,title --jq ".[] | select(.title==\"$TITLE\") | .number" | head -n 1)
+          if [ -n "$num" ]; then gh issue comment "$num" --body "$body"; else gh issue create --title "$TITLE" --body "$body"; fi

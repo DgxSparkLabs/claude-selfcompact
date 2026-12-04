@@ -170,7 +170,7 @@ The file's top level is its default. A `models` entry is that model's default. A
 
 ## Settings in Claude Code's own menu
 
-The three plugin settings `levels`, `forceCompactionAt` and `hints` are rows in the `/config` menu, named `selfcompact.levels`, `selfcompact.forceCompactionAt` and `selfcompact.hints` (a screen for them also appears when you install the plugin with `/plugin`). A change there reaches a running session at once: the mod drops its cached value and redraws the row. No restart.
+The three plugin settings `levels`, `forceCompactionAt` and `hints` are rows in the `/config` menu, named `selfcompact.levels`, `selfcompact.forceCompactionAt` and `selfcompact.hints` (a screen for them also appears when you install the plugin with `/plugin`). A change there reloads the mod with the new values, so it applies to the running session at once, without a restart (the job of a queued compaction and the crossed levels are kept in the session state).
 
 - `levels`: text, space separated, such as `25% 40% 180k`. Empty means the built-in 10 levels.
 - `forceCompactionAt`: `60%`, `800k` or `off`. Empty means 60%.
@@ -181,6 +181,8 @@ The three plugin settings `levels`, `forceCompactionAt` and `hints` are rows in 
 ## Security: project config files
 
 A project file (`.claude/selfcompact.json`) can set hint `text`, which is sent to your agent, and a `forceCompactionAt` line, which forces compactions. A repository you clone can carry such a file. Review it like any other project config before you work in a project you do not trust. When a session starts in a project that has a project file or a local file in use, the mod shows one toast that names the file. The local file (`.claude/selfcompact.local.json`) is yours and is not shared through git if you ignore it.
+
+The `$schema` line in the example points editors at [selfcompact.schema.json](selfcompact.schema.json), which describes every key above, so an editor can complete and check the file.
 
 ## Commands and tools
 
@@ -219,6 +221,20 @@ Unit and hook tests run with `claude plugin test .`. Hand tests drive real termi
 **Two messages typed during a compaction.** Nothing typed while the conversation compacts is lost. Both messages wait, run in order after the compaction, and get answers. The recording is from the hand test `test_messages_during_compaction_kept`.
 
 ![Two messages typed during a compaction are both answered](media/tests/b5-two-messages.svg)
+
+## Good moments
+
+After a Bash tool result that shows a successful `git commit`, a `git push`, or a passing test run, and when the context is past the first level, the agent gets one short line: `selfcompact: natural break (commit done): a good moment to compact.` The line comes once per crossing (again only after a compaction brought the context down) and never more than once in ten minutes. The patterns are conservative on purpose: a commit line like `[main 2a41b7c] message`, a push line like `abc1234..def5678  main -> main`, and test output such as `28 pass` with `0 fail`, `12 passed` with no failures, or `All tests passed`.
+
+To change the patterns, set `goodMoments` in a settings file: a list of `{ "name": "deploy done", "pattern": "^deployed ", "tool": "Bash" }` (a JavaScript regular expression matched per line). A list replaces the built-in patterns. `"goodMoments": false` turns the line off.
+
+## The note check
+
+`self_compact` refuses a note of fewer than 200 characters, or a note that lacks one of the four parts: the goal, what is done, the next step, the open risks. Words such as `objective`, `progress so far`, `remaining` or `blockers` count, so the wording is free. The refusal is one line that says what is missing, and the agent writes a better note and calls the tool again. A refusal does not use one of the three compactions an hour. The note a person types with `/selfcompact now` and the note of the forced compaction are not checked.
+
+## First start
+
+The first time a session starts after install, the mod shows one short message that says what the row above the prompt is and where to change it (`/selfcompact`, `/config`, a `selfcompact.json` file). It does not show it again.
 
 ## Behind the scenes
 
@@ -314,7 +330,56 @@ Files: `hooks/register.ts` is the module. `hooks/render.tsx` draws the meter. `h
 
 ## Health check
 
-A GitHub Actions workflow (`.github/workflows/sanity.yml`) runs every day, on every push to `master`, and by hand. It installs the newest Claude Code, prints its version, then runs `claude plugin validate .`, `claude plugin test .`, and a check that the hint table in this README matches the code. It needs no API key. When a scheduled run fails, the workflow opens an issue titled "Sanity check failed" with the Claude Code version and the failing step (or adds a comment to the open one). It closes the issue when a later run passes. Look at the badge above, the Actions tab, or the Issues tab.
+**Daily, no model.** A GitHub Actions workflow (`.github/workflows/sanity.yml`) runs every day, on every push to `master`, and by hand. It installs the newest Claude Code, prints its version, then runs `claude plugin validate .`, `claude plugin test .`, a check that the hint table in this README matches the code, and a check that `hooks/schema.ts` matches the JSON files. It needs no API key. When a scheduled run fails, the workflow opens an issue titled "Sanity check failed" with the Claude Code version and the failing step (or adds a comment to the open one). It closes the issue when a later run passes. Look at the badge above, the Actions tab, or the Issues tab.
+
+**Weekly, with a model.** `bash tests/real_session_check.sh` is one command with no steps for a person. It starts Claude Code in `tmux` with an isolated copy of the mod and a scratch project, then sends the keys, reads the screen and checks the text. It covers four things: the row above the prompt, the rows in `/config` (a change there reaches the row and `/selfcompact status all` at once), the model and effort read from the engine, and the model and effort blocks of a project file after `/effort` and `/model` changes. It saves a picture of every checked step and one recording of the run, prints the output folder, and exits 0 or 1. The workflow `.github/workflows/real-session.yml` runs it every week and by hand, and uploads the folder as a workflow artifact. It needs the repository secret `ANTHROPIC_API_KEY`; without it the job says "skipped: no ANTHROPIC_API_KEY secret" and stops. A failure also opens or updates the "Sanity check failed" issue, with a link to the run and its artifacts.
+
+The pictures of one passing run are kept in `media/checks/` as a reference (`media/checks/summary.txt` lists the steps).
+
+<details>
+<summary>Reference pictures of one passing run (9 steps)</summary>
+
+**01-start.** The row above the prompt at session start, with the built-in settings.
+
+![01-start](media/checks/01-start.svg)
+
+**02-config-rows.** /config lists the selfcompact rows.
+
+![02-config-rows](media/checks/02-config-rows.svg)
+
+**03-config-edit.** The levels row after typing "15% 90%".
+
+![03-config-edit](media/checks/03-config-edit.svg)
+
+**04-config-row.** The row shows level 1 at 15% at once (the mod reloaded with the new option).
+
+![04-config-row](media/checks/04-config-row.svg)
+
+**05-config-status.** /selfcompact status all: levels come from the plugin settings.
+
+![05-config-status](media/checks/05-config-status.svg)
+
+**06-model-default.** A project file with a models block: the model default applies; the /config levels are overridden and status says so.
+
+![06-model-default](media/checks/06-model-default.svg)
+
+**07-effort-high.** After /effort high and a message: the high entry of the model applies (levels 33%, force at 55%).
+
+![07-effort-high](media/checks/07-effort-high.svg)
+
+**08-effort-low.** After /effort low: the low entry applies (level 1 at 11%).
+
+![08-effort-low](media/checks/08-effort-low.svg)
+
+**09-model-switch.** After /model: no pattern matches the new model, so the file default applies.
+
+![09-model-switch](media/checks/09-model-switch.svg)
+
+The whole run as one recording:
+
+![The whole run](media/checks/recording.svg)
+
+</details>
 
 ## Version
 

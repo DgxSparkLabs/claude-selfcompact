@@ -1,0 +1,9 @@
+PASS 01-start
+PASS 02-config-rows
+PASS 03-config-edit
+PASS 04-config-row
+PASS 05-config-status
+PASS 06-model-default
+PASS 07-effort-high
+PASS 08-effort-low
+PASS 09-model-switch

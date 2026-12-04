@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="956.8" height="556" viewBox="0 0 956.8 556" role="img" aria-label="console2svg output">
+<style>
+.c2.c { font-family: "JetBrains Mono","Cascadia Mono","Segoe UI Mono","Noto Sans Mono","SFMono-Regular",Menlo,Consolas,"DejaVu Sans Mono","Liberation Mono",monospace; font-size: 14px; }
+.c2 text { white-space: pre; dominant-baseline: alphabetic; }
+.c2 .q { shape-rendering: crispEdges; }
+.c2 .aa{fill:#949494}
+.c2 .ab{fill:#d4d4d4}
+.c2 .ac{fill:#FFFFFF}
+.c2 .ad{fill:#00AFD7}
+.c2 .ae{fill:#FFD700}
+</style><defs><pattern id="c2-redacted-stripe" patternUnits="userSpaceOnUse" width="8" height="8"><path d="M0 0h8v8H0z" fill="#1e1e1e"/><path d="M-2,2 L2,-2 M0,8 L8,0 M6,10 L10,6" stroke="#d4d4d4" stroke-width="2" opacity="0.3"/></pattern></defs><defs>
+<linearGradient id="c2bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#1a1d2e"/><stop offset="100%" stop-color="#252840"/></linearGradient>
+</defs>
+<rect width="956.8" height="556" fill="url(#c2bg)"/>
+<rect width="956.8" height="556" fill="#1e1e1e"/>
+<g class="c2 c" transform="translate(8 8)">
+<rect width="940.8" height="540" fill="#1e1e1e"/>
+<rect class="q" y="54" width="75.6" height="18" fill="#3A3A3A" stroke="#3A3A3A" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<rect class="q" y="162" width="218.4" height="18" fill="#3A3A3A" stroke="#3A3A3A" stroke-width="2" vector-effect="non-scaling-stroke"/>
+</g>
+<g class="c2 c" xml:space="preserve" transform="translate(8 8)">
+<text class="aa" x="16.8" y="14" textLength="25.2">⎿  </text>
+<text class="ab" x="42" y="14" textLength="840">Set effort level to medium (saved as your default for new sessions): Balanced approach with standard</text>
+<text class="ab" x="42" y="32" textLength="218.4">implementation and testing</text>
+<text class="aa" y="68" textLength="8.4">❯</text>
+<text class="ac" x="16.8" y="68" textLength="58.8">Say ok.</text>
+<text class="ac" y="104" textLength="8.4">●</text>
+<text class="ab" x="16.8" y="104" textLength="16.8">ok</text>
+<text class="aa" y="140" textLength="8.4">✻</text>
+<text class="aa" x="16.8" y="140" textLength="243.6">Sautéed for 2s · done 5:51 PM</text>
+<text class="aa" y="176" textLength="8.4">❯</text>
+<text class="ac" x="16.8" y="176" textLength="193.2">/selfcompact status all</text>
+<text class="aa" x="16.8" y="194" textLength="25.2">⎿  </text>
+<text class="ab" x="42" y="194" textLength="428.4">selfcompact: Context: 34506 of 1000000 tokens (3%).</text>
+<text class="ab" x="42" y="212" textLength="546">Levels: level 1 20% = 200000 tokens; level 2 40% = 400000 tokens.</text>
+<text class="ab" x="42" y="230" textLength="184.8">Hints fired: none yet.</text>
+<text class="ab" x="42" y="248" textLength="361.2">Next level: level 1 at 20% = 200000 tokens.</text>
+<text class="ab" x="42" y="266" textLength="613.2">Force compaction at: 60% = 600000 tokens; past it a compaction is forced.</text>
+<text class="ab" x="42" y="284" textLength="142.8">Queued job: none.</text>
+<text class="ab" x="42" y="302" textLength="75.6">Cycles: 0</text>
+<text class="ab" x="42" y="320" textLength="75.6">Settings:</text>
+<text class="ab" x="58.8" y="338" textLength="420">levels from models &quot;claude-haiku*&quot; in project file</text>
+<text class="ab" x="58.8" y="356" textLength="336">forceCompactionAt from built-in defaults</text>
+<text class="ab" x="58.8" y="374" textLength="663.6">plugin setting &quot;levels&quot; (/config) is overridden by a more specific source above</text>
+<text class="ab" x="58.8" y="392" textLength="840">model: session says claude-haiku-5-5; last request says claude-haiku-5-5; matched &quot;claude-haiku*&quot; in</text>
+<text class="ab" x="42" y="410" textLength="100.8">project file</text>
+<text class="ab" x="58.8" y="428" textLength="117.6">effort: medium</text>
+<text class="ad" y="446" textLength="806.4">selfcompact · context 35k/1000k (3%) · next hint: level 1 at 20% (200k) · forced compact at 600k</text>
+<text class="aa" x="907.2" y="446" textLength="25.2">[-]</text>
+<text class="ab" y="500" textLength="16.8">❯ </text>
+<text class="ae" x="16.8" y="536" textLength="126">⏵⏵ auto mode on</text>
+<text class="aa" x="151.2" y="536" textLength="268.8">(shift+tab to cycle) · ← 1 agent</text>
+<path d="M0 476.5H940.8V477.5H0ZM0 512.5H940.8V513.5H0Z" fill="#808080"/>
+</g>
+</svg>

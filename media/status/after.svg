@@ -23,30 +23,30 @@
 <text class="aa" y="32" textLength="8.4">●</text>
 <text class="ab" x="16.8" y="32" textLength="319.2">selfcompact - selfcompact_status (MCP)</text>
 <text class="ac" x="16.8" y="50" textLength="25.2">⎿  </text>
-<text class="ad" x="42" y="50" textLength="487.2">Context: 41k of 1000k tokens (4%). Next level: 25% = 250k.</text>
-<text class="ad" x="42" y="68" textLength="193.2">Hard limit: 60% = 600k.</text>
+<text class="ad" x="42" y="50" textLength="487.2">Context: 40k of 1000k tokens (4%). Next level: 25% = 250k.</text>
+<text class="ad" x="42" y="68" textLength="268.8">Force compaction at: 60% = 600k.</text>
 <text class="ae" y="104" textLength="8.4">●</text>
-<text class="ad" x="16.8" y="104" textLength="487.2">Context: 41k of 1000k tokens (4%). Next level: 25% = 250k.</text>
-<text class="ad" x="16.8" y="122" textLength="193.2">Hard limit: 60% = 600k.</text>
+<text class="ad" x="16.8" y="104" textLength="487.2">Context: 40k of 1000k tokens (4%). Next level: 25% = 250k.</text>
+<text class="ad" x="16.8" y="122" textLength="268.8">Force compaction at: 60% = 600k.</text>
 <text class="ac" y="158" textLength="8.4">✻</text>
-<text class="ac" x="16.8" y="158" textLength="243.6">Sautéed for 6s · done 5:20 PM</text>
+<text class="ac" x="16.8" y="158" textLength="226.8">Baked for 4s · done 5:51 PM</text>
 <text class="ac" y="194" textLength="8.4">❯</text>
 <text class="ae" x="16.8" y="194" textLength="193.2">/selfcompact status all</text>
 <text class="ac" x="16.8" y="212" textLength="25.2">⎿  </text>
-<text class="ad" x="42" y="212" textLength="428.4">selfcompact: Context: 40635 of 1000000 tokens (4%).</text>
-<text class="ad" x="42" y="230" textLength="546">Levels: level 1 30% = 300000 tokens; level 2 45% = 450000 tokens.</text>
+<text class="ad" x="42" y="212" textLength="428.4">selfcompact: Context: 40277 of 1000000 tokens (4%).</text>
+<text class="ad" x="42" y="230" textLength="546">Levels: level 1 30% = 300000 tokens; level 2 50% = 500000 tokens.</text>
 <text class="ad" x="42" y="248" textLength="184.8">Hints fired: none yet.</text>
 <text class="ad" x="42" y="266" textLength="361.2">Next level: level 1 at 30% = 300000 tokens.</text>
-<text class="ad" x="42" y="284" textLength="134.4">Hard limit: off.</text>
+<text class="ad" x="42" y="284" textLength="210">Force compaction at: off.</text>
 <text class="ad" x="42" y="302" textLength="142.8">Queued job: none.</text>
 <text class="ad" x="42" y="320" textLength="75.6">Cycles: 0</text>
 <text class="ad" x="42" y="338" textLength="75.6">Settings:</text>
 <text class="ad" x="58.8" y="356" textLength="201.6">levels from project file</text>
-<text class="ad" x="58.8" y="374" textLength="445.2">hard line from models &quot;claude-haiku*&quot; in project file</text>
+<text class="ad" x="58.8" y="374" textLength="512.4">forceCompactionAt from models &quot;claude-haiku*&quot; in project file</text>
 <text class="ad" x="58.8" y="392" textLength="840">model: session says claude-haiku-5-5; last request says claude-haiku-5-5; matched &quot;claude-haiku*&quot; in</text>
 <text class="ad" x="42" y="410" textLength="100.8">project file</text>
 <text class="ad" x="58.8" y="428" textLength="117.6">effort: medium</text>
-<text class="af" y="446" textLength="596.4">selfcompact · context 41k/1000k (4%) · next hint: level 1 at 30% (300k)</text>
+<text class="af" y="446" textLength="596.4">selfcompact · context 40k/1000k (4%) · next hint: level 1 at 30% (300k)</text>
 <text class="ac" x="907.2" y="446" textLength="25.2">[-]</text>
 <text class="ad" y="500" textLength="16.8">❯ </text>
 <text class="ag" x="16.8" y="536" textLength="126">⏵⏵ auto mode on</text>
