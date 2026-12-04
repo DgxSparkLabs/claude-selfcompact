@@ -136,16 +136,36 @@ One small JSON file sets the levels, the hint text per level and the hard stop. 
 - `levels`: a list. Each entry is a string (`"180k"`, `"60%"`, `"1m"`) or an object with `at`, and optionally `name` and `text`. Any number of levels, in tokens or percent.
 - `text`: what the agent is told at that level, after the line that gives the context size. Leave it out and the default text for that band is used (see the table above).
 - `hard`: `"90%"`, `"800k"`, or `"off"` for no forced compaction. Leave it out for the default.
-- Order of precedence, strongest first: the levels you set with `/selfcompact levels` in one session; the project file `.claude/selfcompact.json` in the working folder; the user file; the `levels`/`hard`/`hints` fields in the plugin settings; the built-in defaults. A project file overrides the user file key by key (`levels`, `hard`).
+- Where the files are, strongest first: `/selfcompact levels` (this session only); `.claude/selfcompact.local.json` in the project (this machine and project; add it to `.gitignore`); `.claude/selfcompact.json` in the project (shared with the team); `selfcompact.json` in your Claude config folder (all projects). Then the `levels`/`hard`/`hints` fields in the plugin settings, then the built-in defaults.
+- Files merge key by key. The nearer file wins a key. A nearer `levels` list replaces the whole farther list.
+- `models`: an object whose keys are patterns and whose values hold `levels` and/or `hard`. A pattern is an exact id or a glob (`*` any run, `?` one character) and must match the whole id, so write `my-model*` for a prefix. The first matching pattern wins. It is tried against the model id the session reports and the id of the last request; `/selfcompact status all` prints both. No model ids are built in, so it works with any provider. A model no pattern matches gets the settings outside `models`.
+- `effort`: the same, keyed by the effort the engine reports on a request (any text, such as `high`). Applied after the model block. If the engine reports no effort, these blocks do not match.
+- Order: merge all files, pick the model block, then the effort block. `/selfcompact levels` replaces the result for one session. Then `(session override)` shows in the line. `/selfcompact levels reset` removes it.
+- `"levels": []` means no hints from files. The hard line still applies. Leave the key out to inherit.
+- At most 20 levels per list. Percent levels must be at least 1% apart. A file that breaks this is a bad file.
 - The files apply live. The mod checks each file's modification time at every hint check and status call, and reads it again only when it changed. No restart is needed.
-- A file that does not parse, or that has a bad level, is ignored as a whole. The mod says so in one line in a toast and at the top of `/selfcompact` and `selfcompact_status`, and the other settings apply. A missing file is not an error.
+- A file that does not parse, or has a bad level, is reported in one line (a toast, and the top of `/selfcompact` and `selfcompact_status`). If the file was good before, its last good copy stays in force. If it was bad from the start, or was deleted, the next scope applies. Unknown keys are listed in `/selfcompact status all` with a suggestion (`unknown key 'level' (did you mean levels?)`), and shown once per file version.
+- `/selfcompact status all` ends with a "Settings" section: where levels and hard line come from, the model ids and effort seen, and levels past the engine's own compaction window.
+- Design notes and edge cases: [docs/DESIGN-config.md](docs/DESIGN-config.md).
+
+```json
+{
+  "levels": ["25%", "40%"],
+  "models": { "my-gateway/small-*": { "levels": ["30%", "45%"], "hard": "70%" } },
+  "effort": { "high": { "hard": "off" } }
+}
+```
+
+## Security: project config files
+
+A project file (`.claude/selfcompact.json`) can set hint `text`, which is sent to your agent, and a `hard` line, which forces compactions. A repository you clone can carry such a file. Review it like any other project config before you work in a project you do not trust. When a session starts in a project that has a project file or a local file in use, the mod shows one toast that names the file. The local file (`.claude/selfcompact.local.json`) is yours and is not shared through git if you ignore it.
 
 ## Commands and tools
 
 - `/selfcompact` shows context use, the next level and the hard limit in one line. `/selfcompact status all` also lists every level and the hints that fired.
 - `/selfcompact now <note>` queues a compaction by hand.
 - `/selfcompact levels 40% 180k 80%` sets any number of levels, in tokens (`180k`, `1m`) or percent. Add `early=40%` to name a level.
-- `/selfcompact levels 40% 80% hard 95%` also sets the hard line. `hard off` removes it. A session keeps its own levels. A change in one session never touches another. Default levels for new sessions come from the `levels`, `hard` and `hints` fields in the plugin settings.
+- `/selfcompact levels reset` removes this session's override. `/selfcompact levels 40% 80% hard 95%` also sets the hard line. `hard off` removes it. A session keeps its own levels. A change in one session never touches another. Default levels for new sessions come from the `levels`, `hard` and `hints` fields in the plugin settings.
 - `self_compact` is the tool for the agent. Inputs: `note` (up to 200,000 characters, no secrets) and `when`.
 - `selfcompact_status` is a read-only tool. The agent uses it to check its own context. It answers in two short lines. With `{ "detail": true }` it lists every level and every hint that fired.
 
@@ -290,7 +310,7 @@ A GitHub Actions workflow (`.github/workflows/sanity.yml`) runs every day, on ev
 
 ## Recorded on / Version
 
-Version 0.7.3. The recordings and test bench runs predate 0.6. They do not show the 0.6 features: the `turn.step` hints, the meter, the bands and per-session levels. Tested on Claude Code 2.1.336. A scripted test bench ran the earlier versions in real terminal sessions with a small model. Scenarios: messages typed during a compaction, a mod reload during a compaction, three compactions in an hour, a busy session, background subagents.
+Version 0.8.0. The recordings and test bench runs predate 0.6. They do not show the 0.6 features: the `turn.step` hints, the meter, the bands and per-session levels. Tested on Claude Code 2.1.336. A scripted test bench ran the earlier versions in real terminal sessions with a small model. Scenarios: messages typed during a compaction, a mod reload during a compaction, three compactions in an hour, a busy session, background subagents.
 
 ## License
 

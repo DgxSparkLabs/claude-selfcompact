@@ -1,167 +1,160 @@
 # Design: config scopes, models and effort
 
-Status: design only. Not built. The 0.7.2 code has two scopes (user file, project file) plus the per-session command. This page says what comes next and why.
+Status: built in 0.8.0 (`hooks/config.ts`, `hooks/register.ts`). This page records the rules and the decisions behind them.
 
 ## Goals
 
 1. A person sets hint levels, hint text and the forced-compact line once, in a file, in plain JSON.
-2. The same settings work for the whole machine, for one project, and for one session.
+2. The same settings work for the whole user, for one project, for one machine and project, and for one session.
 3. A person can ask for different settings per model and per thinking level.
 4. A change to a file applies at once. No restart.
 5. A person can always see which setting is active and which file it came from.
-6. A bad setting is never silent. The mod says so in one line and uses the next scope down.
+6. A bad setting is never silent. The mod says so in one line.
 
 ## Design rule: nothing is hard-coded about providers
 
 People run Claude Code with other providers, gateways and model catalogs. So:
 
 - The mod has no list of model ids, effort names or window sizes.
-- A model rule is a pattern the person writes. It is matched against whatever id the engine reports (`$.session.model()`). A pattern is an exact id, a prefix (ends with `*` or is a plain prefix), or a glob (`*` and `?`).
+- A model rule is a glob the person writes (`*` any run, `?` one character). It must match the whole id. `gw/small-*` matches `gw/small-fast-7`. To match a prefix, end the pattern with `*`.
+- Patterns are matched against the ids the engine reports: `$.session.model()` and the `model` of the last main-agent request. Either one can match. `status all` prints both.
 - The window size comes from the engine (`$.session.usage().context.window`) every time. Never from a table.
-- Effort keys are free strings. They are matched to whatever effort string the engine reports on a request. `low`, `high` and so on are only examples in the docs.
-- An unknown model, or a model no pattern matches, gets the top-level settings. That is not an error.
-- Percent levels follow the window the engine reports now. A token level (`180k`) does not.
+- Effort keys are free strings. The mod matches the key against the effort the engine reports on a request, written as text (a number `3` matches the key `"3"`). `low` and `high` are only examples in the docs.
+- An unknown model, or a model no pattern matches, gets the settings that are not inside a model block. That is not an error.
 
 ## Scopes
 
-From strongest to weakest:
+Strongest first:
 
 | Scope | Where | Meaning |
 |---|---|---|
-| Session | `/selfcompact levels ...` | This session only. Lives in session state. |
-| Machine and project | `<project>/.claude/selfcompact.local.json` | This machine, this project. Git-ignored. |
+| Session | `/selfcompact levels ...` | This session only. Lives in session state. `/selfcompact levels reset` removes it. |
+| Local | `<project>/.claude/selfcompact.local.json` | This machine and this project. Git-ignored. |
 | Project | `<project>/.claude/selfcompact.json` | Shared with the team through git. |
-| Global | `selfcompact.json` in the Claude config folder | All projects of this user. |
+| User | `selfcompact.json` in the Claude config folder | All projects of this user. |
 | Plugin fields | `userConfig` in plugin settings | Old defaults, kept for compatibility. |
 | Built-in | the code | The default ladder. |
 
-Merging is key by key. The keys are `levels` and `hard`. A stronger scope that sets `levels` replaces the whole list of the weaker scope. It does not add to it. Lists that half-merge are hard to read, so we do not do it.
+The project folder is `$.session.root()`. If the engine reports a `configRoot` for the session, that folder is used instead. The user folder is `CLAUDE_CONFIG_DIR`, else `~/.claude`.
 
-The project folder is the working folder of the session. If the session has no working folder, the project scopes are skipped.
-
-## Models and effort inside a file
-
-One file has top-level settings and optional blocks:
+## One file shape
 
 ```json
 {
-  "levels": ["25%", "40%", "55%"],
+  "levels": ["25%", "40%", { "at": "55%", "text": "Compact now." }],
   "hard": "60%",
   "models": {
-    "small-fast-*": { "levels": ["30%", "45%"], "hard": "70%" },
-    "my-gateway/big-model": { "hard": "off" }
+    "gw/small-fast-*": { "levels": ["30%", "45%"], "hard": "70%" },
+    "gw/big-*": { "hard": "off" }
   },
   "effort": {
-    "high": { "levels": [{ "at": "20%", "text": "Think less, compact early." }] }
+    "high": { "levels": [{ "at": "20%", "text": "Compact early." }] }
   }
 }
 ```
 
-Rules:
+A block (`models` entry or `effort` entry) can set `levels` and `hard`. Texts live inside `levels` entries.
 
-1. Start from the top-level `levels` and `hard`.
-2. Apply the best matching `models` block. Best means the most specific: exact beats glob beats prefix, and a longer pattern beats a shorter one. A tie is an error in that file, reported in one line. The first listed wins.
-3. Then apply the matching `effort` block.
-4. A block can set `levels` and `hard`. Texts live inside `levels` entries, so they follow.
-5. This is done per file. The result of each file is then merged across scopes as above. So a project file's top-level `levels` beats a global file's `models` block. This is simple to explain: the nearer file wins. If a person wants a model rule in the project, they write it in the project file.
+## Order of work
 
-Alternative we rejected: apply the model block of every scope before merging. It makes "nearer wins" false. The person then cannot tell why a global model rule beat a project default.
+1. Merge across scopes first. For `levels` and `hard`, the nearer scope that sets the key wins. A stronger `levels` list replaces the weaker list. It does not add to it.
+2. `models` merge per pattern. The nearer scope wins the same pattern. Patterns are tried in this order: the nearest scope's patterns in file order, then the next scope's.
+3. The first pattern that matches any reported id wins. Its `levels` and `hard` replace the merged values.
+4. Then the `effort` block whose key equals the reported effort, merged per key the same way. It applies on top of the model block.
+5. Then the session override, if any, replaces both.
+
+Decision (critic finding 4): merge first, then pick the model block. So a user-file model block still applies on top of a project file's top-level levels. A person who wants a project to beat it writes the same pattern in the project file.
+
+## Decisions on project files (the owner's)
+
+- A project file may carry hint `text` and a `hard` line. Both apply. There are no trust switches. The owner chose this on purpose: a team can share its text and its forced-compact line.
+- The risk is real: a cloned repo's `.claude/selfcompact.json` can send its text to your agent and force compactions. So:
+  - README has a "Security" section that says so and says to review the file like any project config.
+  - When a session starts in a project that has a project file or a local file in use, the mod shows one toast. It names the file path and says the settings can send text to the agent and force compactions.
+  - The toast is not repeated in the status line or in `status all`.
+- Caps apply to every file: at most 20 levels per list, and percent levels less than 1% apart are refused. A file that breaks a cap is a bad file.
 
 ## What the mod can learn from the engine
 
 | Fact | Source | Note |
 |---|---|---|
-| Model id | `$.session.model()` | A string. Asked at each check. A model switch is seen at the next check. |
-| Effort | the `effort` field of a `turn.step` event | Absent when the model has none. May be a level string or a number. The mod keeps the last value it saw. |
-| Window | `$.session.usage().context.window` | Changes with the model. |
+| Model id | `$.session.model()` and `model` of the last `turn.step` | Both are matched and both are printed in `status all`. |
+| Effort | the `effort` field of a `turn.step` event | Exposed only there. Absent when the model has none. Unknown until the first request of a session. A number is turned into text. |
+| Window | `$.session.usage().context.window` | The window the engine measures against, the compaction window when it is smaller than the model's. Changes with the model. |
+| Project folder | `$.session.root()`, or `configRoot` of `$.session.info()` | |
 
-Effort is exposed only on `turn.step`. Before the first request of a session the mod does not know it, so no effort block applies until then. A numeric effort matches only a key that is that number as text. If the engine never reports effort, `effort` blocks never match, and `/selfcompact status all` says "effort: not reported".
+Past the engine's compaction window: a token level or a hard line larger than that window can never fire before the engine compacts. `status all` marks it "past engine auto-compact". Percent levels never exceed the window.
 
 ## Which setting is active, and why
 
-`/selfcompact status all` gets a "Settings" section. One line per value:
+`/selfcompact status all` ends with a "Settings" section:
 
 ```
-levels   25% 32% 38% ...   from built-in
-hard     60% = 600k        from project: .claude/selfcompact.json
-model    my-gateway/big-model matched "my-gateway/*" in user file
-effort   high              block "high" in project file
+Settings:
+  levels from project file
+  hard line from local file
+  model: session says gw/small-fast-7; last request says gw/small-fast-7; matched "gw/small-*" in user file
+  effort: high; matched block "high"
 ```
 
-The default `/selfcompact` line stays short. It adds `(project config)` only when a file, not the built-in ladder, is active. This keeps the common case short and still answers "why is it different".
+It also lists file problems, unknown keys, and levels past the engine's compaction window.
+
+The short line stays short. It adds `(session override)` when this session's own levels or hard line are set. `/selfcompact levels reset` removes the override.
 
 ## Files, live
 
 - At each hint check and each status call the mod stats every file once (modification time and size).
-- It parses a file again only when that pair changed. A stat is cheap. No timers, no watchers.
+- It parses a file again only when that pair changed. No timers, no watchers.
 - A new file, a changed file and a deleted file all apply at the next check.
-- A hint already sent is never taken back. The crossed levels are kept by their `at` text, so a new ladder can fire a level the old one had. A level crossed under an old ladder with the same `at` stays crossed.
+- A hint already sent is never taken back. Crossed levels are kept by their `at` text.
 
 ## Failure and edge cases
 
-Rule for all: say it in one line, use the next scope down, never stop the agent.
+Rule for all: say it in one line, never stop the agent.
 
-- **Bad JSON in one scope.** That file is ignored as a whole. The other scopes still apply. The line names the file: `project selfcompact.json ignored: not valid JSON (...)`. A toast shows it once per message.
-- **One bad level inside a file.** The whole file is ignored, not that level. A half-applied file is harder to reason about.
-- **Conflicting scopes.** Not an error. Nearer wins. `status all` shows the source.
-- **Unknown model id.** Top-level settings. No message.
-- **Pattern matches two blocks equally.** One-line error for that file. The first wins.
-- **Effort not exposed.** Effort blocks never match. `status all` says so.
-- **Window changes mid-session** (model switch). Percent levels resolve again. The crossed set is reset when the window changes. This already exists in `evalHints`. A token level keeps its token value.
-- **Level above the hard stop.** Kept, but it can never fire before the forced compaction. `status all` marks it "past the hard line".
-- **Empty level list.** `"levels": []` in a file means "no hints from this scope" if the person wrote it on purpose. We read an empty list as that, and the forced compaction still follows `hard`. To turn everything off use `/selfcompact levels off` or set `"hard": "off"` and an empty list.
-- **Hard off.** `"hard": "off"` or `false`. No forced compaction. The urgent hint says so honestly.
-- **File deleted mid-session.** The next check sees it gone and uses the next scope. No message. A deleted file is a normal edit.
-- **Permission error or unreadable file.** Treated as a bad file: one line, next scope. It is not treated as "missing", so the person learns why their file does nothing.
-- **Huge file.** Over 256 KB is refused with one line. A config is a few lines. A huge file is a mistake, and reading it on every change would be slow.
-- **Two sessions, one file.** Both read it. Both see the change at their next check. Nothing is written by the mod. Session settings are per session, so one session never changes another.
-- **Subagents and the main agent.** Hints go to the main agent only. A subagent request never uses up a level and never sets the effort the mod remembers. Settings are the main agent's.
-- **Compaction in the middle of a reload.** A compaction and a file change can meet. The check is serialized with the same lock the hints use. The compaction uses the numbers it had when it started. The meter uses the new file at the next check.
-- **Window unknown.** Percent levels are skipped. Token levels still work. This already exists.
-- **Clock skew or a file copied with an old time.** The pair (time, size) can stay the same after a real edit. This is rare. A touch fixes it. We accept it.
+- **Bad edit of a file that was good.** The last good copy of that file stays in force. The error shows with "keeping its last good copy". (Critic finding 2.)
+- **Bad on first read.** The file is ignored as a whole and the next scope down applies. The line says so. This also holds after the file was deleted and then came back bad.
+- **File deleted.** The file's settings go away at once, and the last good copy is dropped too. The next scope applies. No message: a delete is a normal edit.
+- **One bad level inside a file.** The whole file counts as bad. A half-applied file is hard to reason about.
+- **Unknown keys.** The file still applies. The keys are listed in `status all` with a suggestion (`unknown key 'level' (did you mean levels?)`) and shown in one toast per file version. Older installs can read newer files this way.
+- **Conflicting scopes.** Not an error. The nearer scope wins. `status all` shows the source.
+- **Unknown model id.** Settings outside model blocks. No message.
+- **Effort not reported.** Effort blocks never match. `status all` says "not reported yet".
+- **Window changes mid-session** (model switch). Percent levels resolve again and the crossed set is reset. This already exists in `evalHints`. A token level keeps its value.
+- **Level above the hard line.** Kept, but it cannot fire before the forced compaction.
+- **Empty level list.** `"levels": []` in a file means no hints from files. The hard line still follows `hard`. This is a change from 0.7 (see Migration). To turn everything off use `/selfcompact levels off`, or `"levels": [], "hard": "off"`.
+- **Hard off.** `"hard": "off"` or `false`. No forced compaction.
+- **Permission error or unreadable file.** Handled as a bad file. One line says "could not be read".
+- **Huge file.** Over 256 KB is a bad file, with one line. A config is a few lines.
+- **Two sessions, one file.** Both read it and both see a change at their next check. The mod writes nothing. Session settings are per session.
+- **Subagents.** Hints go to the main agent only. A subagent request never uses a level and never sets the model or effort the mod remembers.
+- **Compaction while a file changes.** The hint check runs under the same lock as before. A compaction uses the numbers it had when it started. The row uses the new file at the next check.
+- **Window unknown.** Percent levels are skipped. Token levels still work.
+- **A file copied with an old time.** The pair (time, size) can stay the same after a real edit. This is rare. A touch fixes it.
 
-## Extension points
+## Extension
 
-Goal: others can supply levels or text from code, without editing this plugin.
-
-Option A, a file only. Nothing new. Most people need only this.
-
-Option B, a module. A key `"provider": "./my-levels.js"` in a config file, relative to that file. The module exports one function: `(ctx) => { levels?, hard?, text? }`. `ctx` holds `{ model, effort, tokens, window, project }`. The mod calls it at each hint check. A thrown error is one line and falls back. This needs a safe way to load code. Claude Code mods already run with full trust, but a config file that loads code is a new risk: a cloned repo could carry a project file that runs code. So the project scopes would not be allowed to name a provider. Only the user file may.
-
-Option C, an event. The mod raises a named event with the proposed settings, and other plugins can change them. We have not found a documented way for one plugin to call another. We do not build this until there is one.
-
-Opinionated default: build A and the per-model and per-effort blocks first. Build B only on a real request. Never C without a documented event.
+Cut for now (decision): no code-loading provider and no extension event. Files are the only extension point. A person who wants dynamic levels writes a small script that writes the JSON file. It applies live. Revisit only on a real request.
 
 ## UX choices
 
-- One JSON shape in every scope. A person who learns one file knows all.
-- Plain names: `levels`, `hard`, `text`, `models`, `effort`. No new words.
-- `models` and `effort` are objects, not lists. The key is what the person types, so the file reads like the thing it means.
+- One JSON shape in every scope.
+- Plain names: `levels`, `hard`, `text`, `models`, `effort`.
+- `models` and `effort` are objects. The key is what the person types.
 - The short line stays short. Detail is asked for.
-- Errors name the file. A person with three files must know which one is wrong.
-- No UI to edit config. A file is easier to copy, share and review.
-- The `.local.json` file is git-ignored by name, as other Claude Code tools do. We add it to our `.gitignore` and say so in the README.
+- Errors name the file, because a person may have three.
+- No UI to edit config. A file is easy to copy, share and review.
+- `.claude/selfcompact.local.json` is in this repo's `.gitignore`. Users should git-ignore it in their projects.
 
 ## Migration from 0.7
 
 - The user file keeps its name, place and shape. It works unchanged.
-- The project file `.claude/selfcompact.json` already works in 0.7.2.
-- New in the next version: `.claude/selfcompact.local.json`, and the `models` and `effort` blocks. Old files have neither, so nothing changes for them.
-- The `userConfig` fields (`levels`, `hard`, `hints`) keep working at the weakest file-like level. We do not remove them.
-- A file that has an unknown top-level key is accepted and the key is ignored. This lets a 0.7 install read a newer file. It does not report the key, because a newer file would then spam an older install. Status shows it once as "unknown key: models" in `status all`.
+- The project file `.claude/selfcompact.json` worked in 0.7.2 and still does. It now also takes `models` and `effort`.
+- New: `.claude/selfcompact.local.json`, `models`, `effort`, `levels reset`, `(session override)`, the "Settings" section of `status all`.
+- Behaviour change: `"levels": []` in a file used to fall back to the next scope. It now means no hints. Remove the key to get the old fallback.
+- Behaviour change: a bad edit of a good file now keeps its last good copy. It used to drop the whole file.
+- Behaviour change: a file with more than 20 levels, or percent levels less than 1% apart, is now refused.
 
-## Tests we will write
+## Tests
 
-1. Each scope alone, then each pair: the nearer wins, key by key.
-2. A model block: exact, prefix, glob, no match, tie.
-3. An effort block: matches, absent, numeric.
-4. Model then effort on the same key.
-5. A live edit, a delete, a bad edit and a repair, in one session.
-6. A huge file and an unreadable file.
-7. A window change with percent and token levels.
-8. `status all` shows the source of each value.
-
-## Open questions
-
-1. Should an empty `levels` list mean "no hints" or "use the weaker scope"? We chose "no hints" above. The other reading is also fair.
-2. Should the project scopes be trusted at all for the forced compaction line? A cloned repo could set `"hard": "5%"` and compact a person's session all the time. We lean to let project files set `levels` and texts, and let only the user and local files set `hard`. This needs a decision.
+Pure tests in `hooks/levels.test.ts`: parsing, caps, unknown keys, globs, merge then model then effort, empty list, session-override flag. Hook tests in `hooks/hooks.test.ts`: three scopes, live edit, last good copy, first-read bad, model block with both ids, unknown keys, past-window mark, warning at session start, 21 levels refused. Effort is tested through the pure resolver only. The `turn.step` capture of the effort is not covered by a hook test.

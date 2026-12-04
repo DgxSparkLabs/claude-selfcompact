@@ -15,6 +15,7 @@ selfcompact is a Claude Code mod (a plugin with a hooks module that runs inside 
 | `.claude-plugin/types/` | Written by Claude Code on first load. Git ignores it. Do not edit. |
 | `hooks/hooks.json` | Names the one hooks module: `./register.ts`. |
 | `hooks/register.ts` | The module: hooks, tools, the `/selfcompact` command, state, the JSON config reader. |
+| `hooks/config.ts` | Pure config logic: parse a JSON file, caps, unknown keys, globs, merge scopes, model and effort blocks. |
 | `hooks/levels.ts` | Pure logic with no imports: level parsing, bands, hint text, the README table. |
 | `hooks/render.tsx` | The meter cell above the prompt. |
 | `hooks/levels.test.ts` | Unit tests of the pure logic. |
@@ -88,7 +89,7 @@ Status output is short by default (see `README.md`). Hand tests that need the fu
 
 ## Config precedence
 
-Strongest first: `/selfcompact levels` (this session) > project file `.claude/selfcompact.json` > user file `selfcompact.json` (Claude config folder) > plugin `userConfig` fields > built-in defaults. Files are merged key by key and re-read when their modification time changes (`readOne` in `hooks/register.ts`). A bad file is ignored as a whole, reported in one line, and never silent. The row above the prompt is one text, built by `meterView` and stored in the meter atom wherever it is written. `$.ui.status` is not used.
+Strongest first: `/selfcompact levels` (this session) > `.claude/selfcompact.local.json` > `.claude/selfcompact.json` > user file `selfcompact.json` (Claude config folder) > plugin `userConfig` fields > built-in defaults. Files are merged key by key, then the first matching `models` glob and the `effort` key apply (`resolveFiles` in `hooks/config.ts`, pure). Files are re-read when their modification time changes (`readOne` in `hooks/register.ts`); a bad edit keeps the file's last good copy. Project files may carry text and a hard line on purpose; the README has a Security section and the mod toasts once at session start. Full rules: `docs/DESIGN-config.md`. The row above the prompt is one text, built by `meterView` and stored in the meter atom wherever it is written. `$.ui.status` is not used.
 
 ## Commits
 

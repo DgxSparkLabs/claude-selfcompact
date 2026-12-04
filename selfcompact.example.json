@@ -5,5 +5,11 @@
     "70%",
     { "at": "85%", "text": "Compact now. Write the note first: goal, what is done, the next step." }
   ],
-  "hard": "92%"
+  "hard": "92%",
+  "models": {
+    "my-gateway/small-*": { "levels": ["30%", "45%"], "hard": "70%" }
+  },
+  "effort": {
+    "high": { "levels": ["25%", "40%"] }
+  }
 }

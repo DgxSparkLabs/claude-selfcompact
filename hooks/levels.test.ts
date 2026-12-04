@@ -1,5 +1,7 @@
 import { test, expect } from 'claude-code/testing'
-import { DEFAULT_LEVELS, DEFAULT_HARD, wordsFor, shouldForce, FORCED_NOTE, statusReport, parseAt, atTokens, resolveLevels, crossing, parseLevelArgs, nextText, firmFrom, meterView, wakeText, evalHints, resolveCfg, softText, firmText, urgentText, hintText, parseFileCfg, statusShort } from './register'
+import { DEFAULT_LEVELS, DEFAULT_HARD, wordsFor, shouldForce, FORCED_NOTE, statusReport, parseAt, atTokens, resolveLevels, crossing, parseLevelArgs, nextText, firmFrom, meterView, wakeText, evalHints, resolveCfg, softText, firmText, urgentText, hintText, parseFileCfg, statusShort, sessionOverride } from './register'
+import { globMatch, resolveFiles, MAX_LEVELS } from './config'
+import type { Loaded } from './config'
 
 const W = 1_000_000
 test('parseAt accepts k, m, %, plain; rejects junk', async () => {
@@ -188,4 +190,61 @@ test('statusShort: two lines, no fired list, queued job only when there is one',
   expect(a.split('\n').length).toBe(2); expect(a).toContain('300k of 1000k tokens (30%)'); expect(a).toContain('Next level: 32%'); expect(a).toContain('Hard limit: 90% = 900k.'); expect(a).not.toContain('Queued')
   expect(statusShort({ tokens: 300_000, window: W, levels: rs, hard: null, job: { cycle: 2, phase: 'queued' } })).toContain('Hard limit: off.\nQueued job: cycle 2, phase queued, when asap.')
   expect(statusShort({ tokens: 990_000, window: W, levels: rs, hard: null, job: null })).toContain('No level ahead.')
+})
+
+test('parseFileCfg: models and effort blocks, unknown keys with a suggestion, caps', async () => {
+  const ok = parseFileCfg('{"levels": ["30%"], "models": {"a/*": {"levels": ["10%"], "hard": "70%"}}, "effort": {"high": {"hard": "off"}}}')
+  expect(ok.error).toBeUndefined()
+  expect(ok.cfg!.models).toEqual([['a/*', { levels: [{ at: '10%' }], hard: '70%' }]]); expect(ok.cfg!.effort).toEqual({ high: { hard: null } })
+  const u = parseFileCfg('{"level": ["30%"], "models": {"x": {"hardd": "70%"}}, "levels": [{"at": "30%", "txt": "a"}]}')
+  expect(u.error).toBeUndefined()
+  expect(u.cfg!.unknown).toEqual(["unknown key 'level' (did you mean levels?)", "level 1: unknown key 'txt' (did you mean text?)", `models "x": unknown key 'hardd' (did you mean hard?)`])
+  expect(parseFileCfg('{"foo": 1}').cfg!.unknown).toEqual(["unknown key 'foo'"])
+  const many = JSON.stringify({ levels: Array.from({ length: MAX_LEVELS + 1 }, (_, i) => `${i + 5}%`) })
+  expect(parseFileCfg(many).error).toContain('at most 20 levels')
+  expect(parseFileCfg(JSON.stringify({ levels: Array.from({ length: MAX_LEVELS }, (_, i) => `${i + 5}%`) })).error).toBeUndefined()
+  expect(parseFileCfg('{"levels": ["30%", "30.5%"]}').error).toContain('less than 1% apart')
+  expect(parseFileCfg('{"levels": ["30%", "30%"]}').error).toContain('less than 1% apart')
+  expect(parseFileCfg('{"levels": ["30%", "180k", "31%"]}').error).toBeUndefined()
+  expect(parseFileCfg('{"models": {"a": {"levels": ["1%", "1%"]}}}').error).toContain('models "a"')
+  expect(parseFileCfg('{"models": []}').error).toContain('"models" must be an object')
+})
+test('globMatch: only * and ?, whole id, case matters', async () => {
+  expect(globMatch('gw/small-*', 'gw/small-fast-7')).toBe(true); expect(globMatch('gw/small-*', 'gw/big')).toBe(false)
+  expect(globMatch('a?c', 'abc')).toBe(true); expect(globMatch('a?c', 'abbc')).toBe(false)
+  expect(globMatch('gpt', 'gpt-4')).toBe(false)   // no implicit prefix match: write gpt*
+  expect(globMatch('Model.1', 'model.1')).toBe(false); expect(globMatch('m.1', 'mx1')).toBe(false)
+})
+const L = (scope: Loaded['scope'], cfg: any): Loaded => ({ scope, label: scope + ' file', path: '/p/' + scope, cfg })
+test('resolveFiles: merge scopes first, then the model block, then the effort block', async () => {
+  const user = L('user', { levels: [{ at: '30%' }], hard: '90%', models: [['m/*', { levels: [{ at: '11%' }] }]] })
+  const project = L('project', { levels: [{ at: '35%' }], hard: '80%' })
+  // the user's model block still applies on top of the project's top-level levels (models are picked after the merge)
+  let r = resolveFiles([user, project], ['m/x'])
+  expect(r.levels).toEqual([{ at: '11%' }]); expect(r.hard).toBe('80%'); expect(r.sources.levels).toContain('models "m/*" in user file')
+  r = resolveFiles([user, project], ['other'])
+  expect(r.levels).toEqual([{ at: '35%' }]); expect(r.sources.levels).toBe('project file'); expect(r.sources.hard).toBe('project file'); expect(r.model).toBeUndefined()
+  // the same pattern in a nearer scope wins
+  const local = L('local', { models: [['m/*', { levels: [{ at: '22%' }] }]] })
+  expect(resolveFiles([user, project, local], ['m/x']).levels).toEqual([{ at: '22%' }])
+  // first matching pattern in order wins; the nearer scope's patterns come first
+  const a = L('project', { models: [['m/x*', { hard: '50%' }], ['m/*', { hard: '55%' }]] })
+  expect(resolveFiles([a], ['m/xy']).hard).toBe('50%')
+  // either reported id can match
+  expect(resolveFiles([user], ['', 'm/last']).model).toBe('m/*'); expect(resolveFiles([user], ['', '']).model).toBeUndefined()
+})
+test('resolveFiles: effort block after the model block; free-form keys; absent effort matches nothing', async () => {
+  const f = L('user', { levels: [{ at: '30%' }], models: [['m*', { levels: [{ at: '20%' }], hard: '70%' }]], effort: { high: { levels: [{ at: '10%' }] }, '3': { hard: '40%' }, 'ultra-x': { hard: null } } })
+  let r = resolveFiles([f], ['m1'], 'high')
+  expect(r.levels).toEqual([{ at: '10%' }]); expect(r.hard).toBe('70%'); expect(r.effort).toBe('high')   // model, then effort on top
+  expect(resolveFiles([f], ['m1'], undefined).levels).toEqual([{ at: '20%' }])
+  expect(resolveFiles([f], ['zz'], '3').hard).toBe('40%')            // a numeric effort is matched as text
+  expect(resolveFiles([f], ['zz'], 'ultra-x').hard).toBe(null)       // any provider's effort name
+  expect(resolveFiles([f], ['zz'], 'low').effort).toBeUndefined()
+})
+test('resolveCfg: an empty levels list in a file means no hints, and the hard line stays; session override flag', async () => {
+  expect(resolveCfg(null, {}, { levels: [] })).toEqual({ levels: [], hard: '60%', off: false })
+  expect(resolveCfg(null, { hints: false }, { levels: [] }).off).toBe(false)
+  expect(resolveCfg(null, {}, { levels: [], hard: null })).toEqual({ levels: [], hard: null, off: false })
+  expect(sessionOverride(null)).toBe(false); expect(sessionOverride({ levels: [{ at: '1%' }] })).toBe(true); expect(sessionOverride({ levels: [], hard: null })).toBe(true); expect(sessionOverride({ levels: [], hard: null, off: true })).toBe(false)
 })
