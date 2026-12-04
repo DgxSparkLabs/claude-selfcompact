@@ -1,6 +1,6 @@
 # Design: config scopes, models and effort
 
-Status: built in 0.8.0 (`hooks/config.ts`, `hooks/register.ts`). This page records the rules and the decisions behind them.
+Status: built in 0.8.0, menu settings in 0.8.1 (`hooks/config.ts`, `hooks/register.ts`). This page records the rules and the decisions behind them.
 
 ## Goals
 
@@ -36,6 +36,16 @@ Strongest first:
 | Built-in | the code | The default ladder. |
 
 The project folder is `$.session.root()`. If the engine reports a `configRoot` for the session, that folder is used instead. The user folder is `CLAUDE_CONFIG_DIR`, else `~/.claude`.
+
+## The plugin fields in Claude Code's menu
+
+Source: the plugin-authoring reference and types. Each non-secret `userConfig` field is a row in the `/config` menu with the key `<plugin>.<field>` (`selfcompact.levels`, `.hard`, `.hints`). `/plugin install` also shows a screen for them. A change reloads the hooks module with new `options`, and `$.config.list()` returns the row values live. There is also a `config.set` event.
+
+- The mod reads the rows with `$.config.list()` (cached for one second) and drops the cache at once on a `config.set` event for a `selfcompact.*` key. So a change applies at the next check, with no restart, and the row above the prompt redraws.
+- Exposed: `levels` (text), `hard` (text), `hints` (toggle). Per-level text is not exposed: a row holds one value, and a list of objects does not fit. The JSON file is the place for it.
+- Precedence: plugin fields stay below the files. Reason: a file can be specific (a project, a machine, a model) and a menu row is one global value. If a person sets both, the specific one should win, and a global menu row should not override a project's rule.
+- To keep this from being silent, `status all` says "plugin setting ... is overridden by a more specific source" whenever a menu value is set and a file or the session wins.
+- `hints` off turns hints and the forced compaction off unless a file or the session sets levels. A person who set levels in a file asked for hints.
 
 ## One file shape
 

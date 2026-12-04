@@ -12,6 +12,7 @@ export type { LevelIn, RLevel }
 import type { Job, Meta } from '../types'
 
 // selfcompact changelog.
+// 0.8.1: the plugin settings (levels, hard, hints) in the /config menu apply live (config.set drops the cache); status all says when a menu setting is overridden.
 // 0.8.0: config scopes (user, project, project-local, session) with per-model (glob) and per-effort blocks; last good copy of a file kept on a bad edit; unknown keys reported; caps of 20 levels and 1% spacing; `"levels": []` means no hints; (session override) in the line and /selfcompact levels reset; a toast at session start when a project or local file is in use.
 // 0.7.3: one line only: the row above the prompt; $.ui.status is no longer set (it showed the same text twice).
 // 0.7.2: the meter row above the prompt and $.ui.status show a descriptive line that names selfcompact (context tokens/window, percent, next hint with tokens, forced-compact line, queued), set at every point the meter is written; the JSON file is re-read when it changes (no restart); a project file .claude/selfcompact.json overrides the user file.
@@ -145,7 +146,7 @@ export function resolveCfg(sess: SessionLevels | undefined, user: UserCfg, file?
 export function sessionOverride(sess: SessionLevels | undefined): boolean { return !!sess && !sess.off && (sess.levels.length > 0 || sess.hard !== undefined) }
 let userCache: { t: number; v: UserCfg } | null = null
 async function getUserCfg($: any): Promise<UserCfg> {
-  if (userCache && Date.now() - userCache.t < 10_000) return userCache.v
+  if (userCache && Date.now() - userCache.t < 1_000) return userCache.v   // a /config change also clears it at once (config.set hook)
   const v: UserCfg = {}
   try {
     const rows: any[] = await $.config.list()
@@ -214,7 +215,7 @@ async function getFiles($: any): Promise<Files> {
   return { loaded, errs, unknown, projectCfg, projectPath: `${pdir}/selfcompact.json` }
 }
 let lastStepModel = '', lastEffort: string | undefined
-type Info = { files: Files; res: Resolved; ids: { session: string; step: string }; sess: SessionLevels | undefined }
+type Info = { files: Files; res: Resolved; ids: { session: string; step: string }; sess: SessionLevels | undefined; user: UserCfg }
 let lastInfo: Info | null = null
 async function modelId($: any): Promise<string> { try { return String(await $.session.model()) } catch { return '' } }
 async function getSessLevels($: any): Promise<SessionLevels> { try { return (((await $.state.get(LEVELS)) as any)?.value ?? null) as SessionLevels } catch { return null } }
@@ -222,16 +223,20 @@ async function getCfg($: any): Promise<Cfg> {
   const files = await getFiles($), sess = await getSessLevels($)
   const ids = { session: await modelId($), step: lastStepModel }
   const res = resolveFiles(files.loaded, [ids.session, ids.step], lastEffort)
-  lastInfo = { files, res, ids, sess }
-  return resolveCfg(sess, await getUserCfg($), { levels: res.levels, hard: res.hard })
+  const user = await getUserCfg($)
+  lastInfo = { files, res, ids, sess, user }
+  return resolveCfg(sess, user, { levels: res.levels, hard: res.hard })
 }
 // "Settings" section of the full status: where each value comes from, the model and effort seen, ignored or bad files, unknown keys.
 function settingsLines(c: Cfg, rs: RLevel[], window: number): string[] {
   const i = lastInfo; if (!i) return []
   const from = () => 'this session (/selfcompact levels reset undoes it)'
   const out = ['Settings:']
-  out.push(`  levels from ${i.sess && i.sess.levels.length ? from() : i.res.sources.levels ?? 'plugin settings or built-in defaults'}${c.levels.length === 0 && !c.off ? ' (empty list: no hints)' : ''}`)
-  out.push(`  hard line from ${i.sess && i.sess.hard !== undefined ? from() : i.res.sources.hard ?? 'plugin settings or built-in defaults'}`)
+  out.push(`  levels from ${i.sess && i.sess.levels.length ? from() : i.res.sources.levels ?? (i.user.levels?.trim() ? 'plugin settings (/config)' : 'built-in defaults')}${c.levels.length === 0 && !c.off ? ' (empty list: no hints)' : ''}`)
+  out.push(`  hard line from ${i.sess && i.sess.hard !== undefined ? from() : i.res.sources.hard ?? (i.user.hard?.trim() ? 'plugin settings (/config)' : 'built-in defaults')}`)
+  if (i.user.levels?.trim() && (i.res.sources.levels || (i.sess && i.sess.levels.length))) out.push('  plugin setting "levels" (/config) is overridden by a more specific source above')
+  if (i.user.hard?.trim() && (i.res.sources.hard || (i.sess && i.sess.hard !== undefined))) out.push('  plugin setting "hard" (/config) is overridden by a more specific source above')
+  if (i.user.hints === false) out.push('  plugin setting "hints" (/config) is off' + (i.res.levels !== undefined || i.sess ? ' but a file or this session sets levels, which still apply' : ': no hints, no forced compaction'))
   out.push(`  model: session says ${i.ids.session || 'unknown'}; last request says ${i.ids.step || 'none yet'}${i.res.model ? `; matched "${i.res.model}" in ${i.res.modelSource}` : '; no pattern matched (top-level settings)'}`)
   out.push(`  effort: ${lastEffort ?? 'not reported yet'}${i.res.effort ? `; matched block "${i.res.effort}"` : ''}`)
   const past = rs.filter(l => !l.at.endsWith('%') && l.tokens > window).map(l => `${l.name} (${l.at})`)
@@ -547,6 +552,13 @@ export const register: Register = on => {
     } catch (err) { await ev($, 'hint.step.fail', { msg: String((err as any)?.message ?? err).slice(0, 120) }) }
     return yield* next(e)
   })
+
+    // A change in the /config menu (or /plugin settings) reaches this running session at once: drop the cache and redraw the row.
+  on('config.set', async ($, e, next) => {
+    const r: any = await next(e)
+    if (String((e as any).key ?? '').startsWith('selfcompact.') && !r?.deny) { userCache = null; later($, 0, () => refreshMeter($)) }
+    return r
+  }).catch(($, e, next) => next(e))
 
   // asap / after_agents trigger: a turn.complete. $.clock.after: never compact inline in the hook; one try per event.
   on('turn.complete', async ($, e, next) => {

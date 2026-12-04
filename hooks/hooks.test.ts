@@ -6,6 +6,7 @@ async function meter($: any): Promise<string> {
   const ui = await $.ui.mount({ plugin: 'selfcompact', component: 'AbovePrompt', requestId: 'm', props: {}, surface: 'terminal' })
   const t = await ui.find({ type: 'Text' }); await ui.unmount(); return String(t?.text ?? '')
 }
+const plug: Record<string, string | boolean> = {}   // the plugin's /config rows
 const toasts: string[] = []
 const seen: string[] = []   // every $.ui.status text the mod set
 const WINDOW = 1_000_000
@@ -35,7 +36,9 @@ function usage(on: any, box: { tokens: number; model?: string }, file: string | 
   on('tool.register', () => ({ value: {} }))
   on('command.register', () => ({ value: {} }))
   on('agent.list', () => ({ value: [] }))
-  on('config.list', () => ({ value: [] }))
+  for (const k of Object.keys(plug)) delete plug[k]
+  on('config.list', () => ({ value: Object.entries(plug).map(([k, v]) => ({ key: 'selfcompact.' + k, label: k, kind: typeof v === 'boolean' ? 'toggle' : 'text', value: v, provider: { plugin: 'selfcompact', tier: 'user' } })) }))
+  on('config.set', (_: any, e: any) => { plug[String(e.key).replace('selfcompact.', '')] = e.value; return { value: e.value } })
 }
 
 test('the row above the prompt shows the descriptive text, and no second status line is set', async ($, on) => {
@@ -197,4 +200,29 @@ test('a file of more than 20 levels is refused; the last good copy stays', async
   setFile(USER, JSON.stringify({ levels: Array.from({ length: 21 }, (_, i) => `${i + 5}%`) }))
   const t = await say($, '')
   expect(t).toContain('at most 20 levels'); expect(t).toContain('next hint: level 1 at 30%')
+})
+
+// A change in /config (plugin fields) reaches the running session at once, without a restart.
+async function setRow($: any, field: string, value: string | boolean) {
+  await $.config.set({ key: 'selfcompact.' + field, value, previous: plug[field] ?? '', provider: { plugin: 'selfcompact', tier: 'user' }, origin: 'composer' })
+}
+test('/config plugin fields: a change applies live; files and the session override them; hints off', async ($, on) => {
+  const box = { tokens: 100_000 }
+  usage(on, box)
+  mock.clock(on)
+  expect(await say($, '')).toContain('next hint: level 1 at 25%')            // built-in
+  await setRow($, 'levels', '40% 50%'); await setRow($, 'hard', '80%')
+  const t = await say($, '')
+  expect(t).toContain('next hint: level 1 at 40%'); expect(t).toContain('forced compact at 800k')   // no restart, no wait
+  expect(await say($, 'status all')).toContain('levels from plugin settings (/config)')
+  setFile(USER, '{"levels": ["33%"]}')                                       // a file is more specific: it wins
+  const f = await say($, 'status all')
+  expect(f).toContain('Next level: level 1 at 33%'); expect(f).toContain('plugin setting "levels" (/config) is overridden')
+  await setRow($, 'levels', '45%')
+  setFile(USER, null)
+  await setRow($, 'hints', false)
+  const off = await say($, '')
+  expect(off).toContain('hints off')   // the switch in /config turns hints and the forced compaction off
+  setFile(USER, '{"levels": ["33%"]}')
+  expect(await say($, '')).toContain('next hint: level 1 at 33%')   // a file that sets levels still applies (documented)
 })

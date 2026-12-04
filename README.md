@@ -156,6 +156,16 @@ One small JSON file sets the levels, the hint text per level and the hard stop. 
 }
 ```
 
+## Settings in Claude Code's own menu
+
+The three plugin settings `levels`, `hard` and `hints` are rows in the `/config` menu, named `selfcompact.levels`, `selfcompact.hard` and `selfcompact.hints` (a screen for them also appears when you install the plugin with `/plugin`). A change there reaches a running session at once: the mod drops its cached value and redraws the row. No restart.
+
+- `levels`: text, space separated, such as `25% 40% 180k`. Empty means the built-in 10 levels.
+- `hard`: `60%`, `800k` or `off`. Empty means 60%.
+- `hints`: on or off. Off turns the hints and the forced compaction off, unless a file or `/selfcompact levels` sets levels.
+- Hint text per level is not in the menu. It needs a list of objects, which one menu row cannot hold. Use the JSON file.
+- These settings sit below the JSON files and `/selfcompact levels`. A file is more specific (a project, a machine, a model), so it wins. `/selfcompact status all` says when a menu setting is overridden and by what.
+
 ## Security: project config files
 
 A project file (`.claude/selfcompact.json`) can set hint `text`, which is sent to your agent, and a `hard` line, which forces compactions. A repository you clone can carry such a file. Review it like any other project config before you work in a project you do not trust. When a session starts in a project that has a project file or a local file in use, the mod shows one toast that names the file. The local file (`.claude/selfcompact.local.json`) is yours and is not shared through git if you ignore it.
@@ -310,7 +320,7 @@ A GitHub Actions workflow (`.github/workflows/sanity.yml`) runs every day, on ev
 
 ## Recorded on / Version
 
-Version 0.8.0. The recordings and test bench runs predate 0.6. They do not show the 0.6 features: the `turn.step` hints, the meter, the bands and per-session levels. Tested on Claude Code 2.1.336. A scripted test bench ran the earlier versions in real terminal sessions with a small model. Scenarios: messages typed during a compaction, a mod reload during a compaction, three compactions in an hour, a busy session, background subagents.
+Version 0.8.1. The recordings and test bench runs predate 0.6. They do not show the 0.6 features: the `turn.step` hints, the meter, the bands and per-session levels. Tested on Claude Code 2.1.336. A scripted test bench ran the earlier versions in real terminal sessions with a small model. Scenarios: messages typed during a compaction, a mod reload during a compaction, three compactions in an hour, a busy session, background subagents.
 
 ## License
 

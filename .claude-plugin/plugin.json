@@ -1,25 +1,25 @@
 {
  "name": "selfcompact",
- "version": "0.8.0",
+ "version": "0.8.1",
  "description": "The agent compacts itself with judgment: context hints at every model request and tool result at any mix of token or percent levels, a self_compact tool with a note to self and a choice of when (asap, idle, after_agents), and one wake-up turn afterwards.",
  "types": "./types/index.d.ts",
  "userConfig": {
   "levels": {
    "type": "string",
    "title": "hint levels",
-   "description": "Default context levels for every session, space separated: 40% 180k 80% (a number with k, m or %). Empty = the built-in 14 levels. /selfcompact levels sets them for one session.",
+   "description": "Hint levels for every session, space separated: 25% 40% 180k (a number with k, m or %). Empty = the built-in 10 levels. Applies at once. A selfcompact.json file or /selfcompact levels overrides it. Per-level hint text is set in the JSON file.",
    "default": ""
   },
   "hard": {
    "type": "string",
    "title": "hard line",
-   "description": "Default forced-compaction line: 90%, 800k, or off. Empty = 90%.",
+   "description": "Forced-compaction line: 60%, 800k, or off. Empty = 60%. Applies at once. A selfcompact.json file or /selfcompact levels overrides it.",
    "default": ""
   },
   "hints": {
    "type": "boolean",
    "title": "hints on",
-   "description": "Turn the context hints and the forced compaction on or off for every session without their own /selfcompact levels.",
+   "description": "Turn the context hints and the forced compaction on or off. Applies at once. A file or /selfcompact levels that sets levels still applies.",
    "default": true
   }
  }
