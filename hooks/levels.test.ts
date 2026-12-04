@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { DEFAULT_LEVELS, DEFAULT_HARD, wordsFor, shouldForce, FORCED_NOTE, statusReport, parseAt, atTokens, resolveLevels, crossing, parseLevelArgs, nextText, firmFrom, meterView, wakeText, evalHints, resolveCfg, softText, firmText, urgentText, hintText } from './register'
+import { DEFAULT_LEVELS, DEFAULT_HARD, wordsFor, shouldForce, FORCED_NOTE, statusReport, parseAt, atTokens, resolveLevels, crossing, parseLevelArgs, nextText, firmFrom, meterView, wakeText, evalHints, resolveCfg, softText, firmText, urgentText, hintText, parseFileCfg, statusShort } from './register'
 
 const W = 1_000_000
 test('parseAt accepts k, m, %, plain; rejects junk', async () => {
@@ -50,7 +50,7 @@ test('nextText: percent shows tokens, tokens shows at, past all', async () => {
   expect(nextText(rs, 650_000)).toBe('next: level 3 at 700k')
   expect(nextText(rs, 900_000)).toBe('past all hints')
 })
-test('defaults: his 14 levels and hard 90%', async () => {
+test('defaults: the 14 levels and hard 90%', async () => {
   expect(DEFAULT_LEVELS.join(' ')).toBe('27% 34% 42% 50% 55% 60% 65% 70% 78% 80% 82% 84% 86% 90%')
   expect(DEFAULT_HARD).toBe('90%')
   const r = resolveLevels(DEFAULT_LEVELS.map(at => ({ at })), W)
@@ -139,7 +139,7 @@ test('evalHints: a changed window starts the crossed set over', async () => {
 
 test('hint wording by band: soft nudge, firm recommends and names the cost, urgent urges and names the forced line; all stay hints', async () => {
   const rs = resolveLevels(DEFAULT_LEVELS.map(at => ({ at })), W)
-  // bands follow absolute fill: soft < 40%, firm 40-70%, urgent >= 70% (his levels 27 34 42 50 55 60 65 70 78 80 82 84 86 90)
+  // bands follow absolute fill: soft < 40%, firm 40-70%, urgent >= 70% (levels 27 34 42 50 55 60 65 70 78 80 82 84 86 90)
   expect(rs[0]!.band).toBe('soft'); expect(rs[1]!.band).toBe('soft')          // 27%, 34%
   expect(rs[2]!.band).toBe('firm'); expect(rs[6]!.band).toBe('firm')          // 42% .. 65%
   expect(rs[7]!.band).toBe('urgent'); expect(rs[13]!.band).toBe('urgent')     // 70% .. 90%
@@ -154,4 +154,37 @@ test('hint wording by band: soft nudge, firm recommends and names the cost, urge
   expect(urgentText('H', 950_000, NaN)).toContain('No forced compaction is set')   // honest when the hard line is off
   expect(urgentText('H', 950_000, NaN)).not.toContain('tokens away')
   expect(firmText('H').length).toBeLessThan(700); expect(urgentText('H', 1, 2).length).toBeLessThan(700)
+})
+
+test('parseFileCfg: levels as text or objects, per-level text, hard off, errors are one line', async () => {
+  const ok = parseFileCfg('{"levels": ["180k", {"at": "60%", "name": "mid", "text": " Compact now. "}, 90], "hard": "off"}')
+  expect(ok.error).toBeUndefined()
+  expect(ok.cfg).toEqual({ levels: [{ at: '180k' }, { at: '60%', name: 'mid', text: 'Compact now.' }, { at: '90' }], hard: null })
+  expect(parseFileCfg('{"hard": "800k"}').cfg).toEqual({ hard: '800k' })
+  expect(parseFileCfg('{"hard": false}').cfg).toEqual({ hard: null })
+  expect(parseFileCfg('{}').cfg).toEqual({})
+  for (const bad of ['{nope', '[]', '{"levels": "40%"}', '{"levels": ["x"]}', '{"levels": [{"text": "a"}]}', '{"levels": [{"at": "40%", "text": 3}]}', '{"hard": "soon"}']) {
+    const r = parseFileCfg(bad); expect(typeof r.error).toBe('string'); expect(r.error!.includes('\n')).toBe(false); expect(r.cfg).toBeUndefined()
+  }
+})
+test('resolveCfg: session > file > userConfig > defaults', async () => {
+  const file = { levels: [{ at: '10%', text: 'x' }], hard: null as string | null }
+  expect(resolveCfg(null, { levels: '40%', hard: '80%' }, file)).toEqual({ levels: [{ at: '10%', text: 'x' }], hard: null, off: false })
+  expect(resolveCfg({ levels: [{ at: '1%' }] }, {}, file)).toEqual({ levels: [{ at: '1%' }], hard: null, off: false })
+  expect(resolveCfg(null, { levels: '40%', hard: '80%' }, { hard: '70%' })).toEqual({ levels: [{ at: '40%' }], hard: '70%', off: false })
+  expect(resolveCfg(null, {}, null).levels.length).toBe(DEFAULT_LEVELS.length)
+  expect(resolveCfg(null, { hints: false }, file).off).toBe(false)   // a file with levels wins over hints:false
+})
+test('per-level text replaces the band text; the head line stays', async () => {
+  const rs = resolveLevels([{ at: '50%', text: 'Wrap up and compact.' }, { at: '80%' }], W)
+  const t = hintText(rs[0]!, 500_000, W, 900_000)
+  expect(t).toBe('[selfcompact hint: level 1] Context 500k of 1000k (50%). Wrap up and compact.')
+  expect(hintText(rs[1]!, 800_000, W, 900_000)).toContain('strongly urge')
+})
+test('statusShort: two lines, no fired list, queued job only when there is one', async () => {
+  const rs = resolveLevels(DEFAULT_LEVELS.map(at => ({ at })), W)
+  const a = statusShort({ tokens: 300_000, window: W, levels: rs, hard: '90%', job: null })
+  expect(a.split('\n').length).toBe(2); expect(a).toContain('300k of 1000k tokens (30%)'); expect(a).toContain('Next level: 34%'); expect(a).toContain('Hard limit: 90% = 900k.'); expect(a).not.toContain('Queued')
+  expect(statusShort({ tokens: 300_000, window: W, levels: rs, hard: null, job: { cycle: 2, phase: 'queued' } })).toContain('Hard limit: off.\nQueued job: cycle 2, phase queued, when asap.')
+  expect(statusShort({ tokens: 990_000, window: W, levels: rs, hard: null, job: null })).toContain('No level ahead.')
 })
