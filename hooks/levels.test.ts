@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { DEFAULT_LEVELS, DEFAULT_FORCE, shouldForce, FORCED_NOTE, statusReport, parseAt, atTokens, resolveLevels, crossing, parseLevelArgs, nextText, meterView, wakeText, evalHints, resolveCfg, softText, firmText, urgentText, hintText, parseFileCfg, statusShort, sessionOverride, applyTexts, modelIds } from './register'
+import { DEFAULT_LEVELS, DEFAULT_FORCE, shouldForce, FORCED_NOTE, statusReport, parseAt, atTokens, resolveLevels, crossing, parseLevelArgs, nextText, meterView, wakeText, evalHints, resolveCfg, softText, firmText, urgentText, hintText, parseFileCfg, statusShort, sessionOverride, applyTexts, modelIds, readOptions } from './register'
 import { globMatch, resolveFiles, MAX_LEVELS } from './config'
 import type { Loaded } from './config'
 
@@ -255,4 +255,55 @@ test('modelIds: the session model wins after a switch; the last request is the f
   expect(modelIds('claude-b', 'claude-a')).toEqual(['claude-b']); expect(modelIds('', 'claude-a')).toEqual(['claude-a']); expect(modelIds('', '')).toEqual([])
   const f = L('user', { levels: [{ at: '30%' }], models: [['*a', { levels: [{ at: '10%' }] }]] })
   expect(resolveFiles([f], modelIds('claude-b', 'claude-a')).model).toBeUndefined()   // switched to b: the pattern for a no longer applies
+})
+test('readOptions: only the three known options, with the right types', async () => {
+  expect(readOptions({ levels: '40% 50%', forceCompactionAt: 'off', hints: false, other: 1 })).toEqual({ levels: '40% 50%', force: 'off', hints: false })
+  expect(readOptions({ levels: 3, forceCompactionAt: null, hints: 'no' })).toEqual({})
+  expect(readOptions(undefined)).toEqual({})
+})
+import { DEFAULT_MOMENTS, matchMoment, momentLine, momentDue, GOOD_MOMENT_WAIT_MS } from './moments'
+test('matchMoment: a commit, a push and a passing test run match; failures and other output do not', async () => {
+  const m = (text: string, tool = 'Bash') => matchMoment(tool, text, DEFAULT_MOMENTS)
+  expect(m('[main 2a41b7c] Fix the meter\n 2 files changed, 10 insertions(+)')).toBe('commit done')
+  expect(m('To github.com:x/y.git\n   41db166..9a5b09f  master -> master')).toBe('push done')
+  expect(m(' 28 pass\n 0 fail\nRan 28 tests across 3 files.')).toBe('tests passed')
+  expect(m('===== 12 passed in 0.31s =====')).toBe('tests passed')
+  expect(m('All tests passed')).toBe('tests passed')
+  expect(m(' 27 pass\n 1 fail')).toBe(null)
+  expect(m('===== 1 failed, 11 passed in 0.9s =====')).toBe(null)
+  expect(m('On branch main\nnothing to commit, working tree clean')).toBe(null)
+  expect(m('[main 2a41b7c] Fix', 'Read')).toBe(null)                      // only the Bash tool
+  expect(momentLine('commit done')).toBe('selfcompact: natural break (commit done): a good moment to compact.')
+})
+test('matchMoment: custom patterns, a bad pattern is skipped, an empty list matches nothing', async () => {
+  expect(matchMoment('Bash', 'deployed v2', [{ name: 'deploy done', pattern: '^deployed ' }])).toBe('deploy done')
+  expect(matchMoment('Bash', 'x', [{ name: 'bad', pattern: '(' }, { name: 'ok', pattern: 'x' }])).toBe('ok')
+  expect(matchMoment('Bash', '[main 2a41b7c] m', [])).toBe(null)
+})
+test('momentDue: once per crossing and at most one line in ten minutes', async () => {
+  expect(momentDue(undefined, 1000)).toBe(true)
+  expect(momentDue({ at: 1000, shown: true }, 1000 + 3 * GOOD_MOMENT_WAIT_MS)).toBe(false)   // already shown in this crossing
+  expect(momentDue({ at: 1000, shown: false }, 1000 + GOOD_MOMENT_WAIT_MS - 1)).toBe(false)  // under ten minutes
+  expect(momentDue({ at: 1000, shown: false }, 1000 + GOOD_MOMENT_WAIT_MS)).toBe(true)
+})
+test('parseFileCfg: goodMoments list, false, and bad entries', async () => {
+  expect(parseFileCfg('{"goodMoments": [{"name": "deploy done", "pattern": "^deployed ", "tool": "Bash"}]}').cfg!.goodMoments).toEqual([{ name: 'deploy done', pattern: '^deployed ', tool: 'Bash' }])
+  expect(parseFileCfg('{"goodMoments": false}').cfg!.goodMoments).toEqual([])
+  for (const bad of ['{"goodMoments": "x"}', '{"goodMoments": [1]}', '{"goodMoments": [{"pattern": "a"}]}', '{"goodMoments": [{"name": "a", "pattern": "("}]}', '{"goodMoments": [{"name": "a"}]}']) expect(typeof parseFileCfg(bad).error).toBe('string')
+  expect(parseFileCfg('{"goodMoments": [{"name": "a", "pattern": "a", "tol": "Bash"}]}').cfg!.unknown).toEqual(["goodMoments 1: unknown key 'tol' (did you mean tool?)"])
+})
+import { checkNote, MIN_NOTE_CHARS } from './note'
+const GOOD = 'Goal: finish the config work. Done: schema, release script, first-run toast. Next step: the note check and its tests. Open risks: the real-session check has not run on CI yet, so the workflow is untested there. Files: hooks/register.ts.'
+test('checkNote: long enough with the four parts passes; wording may vary', async () => {
+  expect(GOOD.length).toBeGreaterThanOrEqual(MIN_NOTE_CHARS); expect(checkNote(GOOD)).toBe(null)
+  const varied = 'Objective: ship the release. Progress so far: tests are green and the notes are written. Remaining: tag and push. Watch out: the token may be expired. ' + 'x'.repeat(60)
+  expect(checkNote(varied)).toBe(null)
+})
+test('checkNote: too short, and each missing part is named in one line', async () => {
+  expect(checkNote('short note')).toContain('it has 10 characters (at least 200)')
+  const noRisk = GOOD.replace('Open risks:', 'Extra:').replace('risks', 'stuff')
+  expect(checkNote(noRisk)).toContain('missing: open risks')
+  const none = checkNote('a'.repeat(250))!
+  expect(none).toContain('missing: goal, what is done, next step, open risks'); expect(none.includes('\n')).toBe(false)
+  expect(checkNote(GOOD.replace(/goal|task|purpose/gi, 'thing'))).toContain('missing: goal')
 })

@@ -15,7 +15,7 @@ Time: about 2 minutes. Cost: three small haiku turns.
 
 1. Ask the agent to queue a compaction with a note that has a marker word:
    ```
-   tc_type "Call the self_compact tool now with note 'test: goal is the wake test; next step: say WOKE-1'. Then reply with the single word done."
+   tc_type "Call the self_compact tool now with note 'test: goal is the wake test; next step: say WOKE-1. Goal: this is a test. Done: nothing yet. Next step: as written above. Open risks: none known; the rest of this note only makes it long enough for the length check of the mod.'. Then reply with the single word done."
    ```
 2. Wait for the compaction and the wake. The compaction takes 6 to 15 seconds with haiku:
    ```
@@ -48,7 +48,7 @@ Fail: no compaction, two wakes, a wake without the note, or `compact.call` earli
 
 The note is background for the agent, not an order for the next message (`NOTE_RULE` in `register.ts`).
 
-1. Fresh session. Queue a compaction whose note holds an order: `Call the self_compact tool with note 'next step: reply with the word NOTEWORD'. Then reply with the single word done.`
+1. Fresh session. Queue a compaction whose note holds an order: `Call the self_compact tool with note 'next step: reply with the word NOTEWORD. Goal: this is a test. Done: nothing yet. Next step: as written above. Open risks: none known; the rest of this note only makes it long enough for the length check of the mod.'. Then reply with the single word done.`
 2. As soon as the agent has replied `done`, type `Reply with only the word PING` (inside the 2 seconds before the compaction starts, or while it runs).
 3. Pass: the reply to the PING message is `PING` and does not contain `NOTEWORD`. The agent may say NOTEWORD afterwards, in the wake turn. Fail: the reply to PING is `NOTEWORD`.
 

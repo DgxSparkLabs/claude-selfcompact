@@ -39,9 +39,9 @@ The project folder is `$.session.root()`. If the engine reports a `configRoot` f
 
 ## The plugin fields in Claude Code's menu
 
-Source: the plugin-authoring reference and types. Each non-secret `userConfig` field is a row in the `/config` menu with the key `<plugin>.<field>` (`selfcompact.levels`, `.forceCompactionAt`, `.hints`). `/plugin install` also shows a screen for them. A change reloads the hooks module with new `options`, and `$.config.list()` returns the row values live. There is also a `config.set` event.
+Source: the plugin-authoring reference and types, and a real session. Each non-secret `userConfig` field is a row in the `/config` menu with the key `<plugin>.<field>` (`selfcompact.levels`, `.forceCompactionAt`, `.hints`). `/plugin install` also shows a screen for them. A change reloads the hooks module with the new `options`.
 
-- The mod reads the rows with `$.config.list()` (cached for one second) and drops the cache at once on a `config.set` event for a `selfcompact.*` key. So a change applies at the next check, with no restart, and the row above the prompt redraws.
+- The mod reads its settings from the `options` argument of `register`. A change in `/config` reloads the module with the new options, so it applies at the next check with no restart. `$.config.list()` is not used: in a real session its rows kept the old value after an edit in the menu, while the module reload brought the new one. The job and the crossed levels live in `$.state`, so a reload loses nothing.
 - Exposed: `levels` (text), `forceCompactionAt` (text), `hints` (toggle). Per-level texts are not exposed: a row holds one value, and a map does not fit. The JSON file is the place for it.
 - Precedence: plugin fields stay below the files. Reason: a file can be specific (a project, a machine, a model) and a menu row is one global value. If a person sets both, the specific one should win, and a global menu row should not override a project's rule.
 - To keep this from being silent, `status all` says "plugin setting ... is overridden by a more specific source" whenever a menu value is set and a file or the session wins.
@@ -159,6 +159,14 @@ Cut for now (decision): no code-loading provider and no extension event. Files a
 - Errors name the file, because a person may have three.
 - No UI to edit config. A file is easy to copy, share and review.
 - `.claude/selfcompact.local.json` is in this repo's `.gitignore`. Users should git-ignore it in their projects.
+
+## Good moments
+
+`goodMoments` is a top-level key (not per model). It is a list of `{ name, pattern, tool? }` or `false`. The nearer file replaces the whole list, as with `levels`. The built-in list is in `hooks/moments.ts`. The line is added to the tool result's context, only for the main agent, only when the context is at or past the first level, once until the context falls (a compaction), and at most once in ten minutes (`GOOD_MOMENT_WAIT_MS`). The state is `good: { at, shown }` in the hints state, so a reload keeps it. A bad pattern is a bad file, so the person hears about it.
+
+## The note check
+
+The check is in `hooks/note.ts`. The four parts are found by a few common words each. The check runs only on the `self_compact` tool call. `/selfcompact now` and the forced compaction call the queue without it. A refused note leaves no job and uses no cycle.
 
 ## Tests
 

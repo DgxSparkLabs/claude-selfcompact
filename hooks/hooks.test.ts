@@ -6,7 +6,6 @@ async function meter($: any): Promise<string> {
   const ui = await $.ui.mount({ plugin: 'selfcompact', component: 'AbovePrompt', requestId: 'm', props: {}, surface: 'terminal' })
   const t = await ui.find({ type: 'Text' }); await ui.unmount(); return String(t?.text ?? '')
 }
-const plug: Record<string, string | boolean> = {}   // the plugin's /config rows
 const toasts: string[] = []
 const seen: string[] = []   // every $.ui.status text the mod set
 const WINDOW = 1_000_000
@@ -36,9 +35,6 @@ function usage(on: any, box: { tokens: number; model?: string }, file: string | 
   on('tool.register', () => ({ value: {} }))
   on('command.register', () => ({ value: {} }))
   on('agent.list', () => ({ value: [] }))
-  for (const k of Object.keys(plug)) delete plug[k]
-  on('config.list', () => ({ value: Object.entries(plug).map(([k, v]) => ({ key: 'selfcompact.' + k, label: k, kind: typeof v === 'boolean' ? 'toggle' : 'text', value: v, provider: { plugin: 'selfcompact', tier: 'user' } })) }))
-  on('config.set', (_: any, e: any) => { plug[String(e.key).replace('selfcompact.', '')] = e.value; return { value: e.value } })
 }
 
 test('the row above the prompt shows the descriptive text, and no second status line is set', async ($, on) => {
@@ -203,27 +199,66 @@ test('a file of more than 20 levels is refused; the last good copy stays', async
   expect(t).toContain('at most 20 levels'); expect(t).toContain('next hint: level 1 at 30%')
 })
 
-// A change in /config (plugin fields) reaches the running session at once, without a restart.
-async function setRow($: any, field: string, value: string | boolean) {
-  await $.config.set({ key: 'selfcompact.' + field, value, previous: plug[field] ?? '', provider: { plugin: 'selfcompact', tier: 'user' }, origin: 'composer' })
-}
-test('/config plugin fields: a change applies live; files and the session override them; hints off', async ($, on) => {
+// The plugin settings (the /config rows) arrive as the module's options; a change reloads the module with the new ones.
+test('plugin options: used as defaults; a file overrides them and status all says so', { options: { levels: '40% 50%', forceCompactionAt: '80%' } }, async ($, on) => {
   const box = { tokens: 100_000 }
   usage(on, box)
   mock.clock(on)
-  expect(await say($, '')).toContain('next hint: level 1 at 25%')            // built-in
-  await setRow($, 'levels', '40% 50%'); await setRow($, 'forceCompactionAt', '80%')
   const t = await say($, '')
-  expect(t).toContain('next hint: level 1 at 40%'); expect(t).toContain('forced compact at 800k')   // no restart, no wait
+  expect(t).toContain('next hint: level 1 at 40%'); expect(t).toContain('forced compact at 800k')
   expect(await say($, 'status all')).toContain('levels from plugin settings (/config)')
   setFile(USER, '{"levels": ["33%"]}')                                       // a file is more specific: it wins
   const f = await say($, 'status all')
   expect(f).toContain('Next level: level 1 at 33%'); expect(f).toContain('plugin setting "levels" (/config) is overridden')
-  await setRow($, 'levels', '45%')
-  setFile(USER, null)
-  await setRow($, 'hints', false)
-  const off = await say($, '')
-  expect(off).toContain('hints off')   // the switch in /config turns hints and the forced compaction off
+})
+test('plugin options: hints off turns the hints off; a file that sets levels still applies', { options: { hints: false } }, async ($, on) => {
+  const box = { tokens: 100_000 }
+  usage(on, box)
+  mock.clock(on)
+  expect(await say($, '')).toContain('hints off')
   setFile(USER, '{"levels": ["33%"]}')
-  expect(await say($, '')).toContain('next hint: level 1 at 33%')   // a file that sets levels still applies (documented)
+  expect(await say($, '')).toContain('next hint: level 1 at 33%')
+})
+test('plugin options: none set gives the built-in defaults', async ($, on) => {
+  usage(on, { tokens: 100_000 }); mock.clock(on)
+  expect(await say($, '')).toContain('next hint: level 1 at 25%')
+})
+
+// ---- natural break: one line after a commit, push or passing tests, once past the first level ----
+async function bash($: any, stdout: string) { return await $.tool.run({ tool: 'Bash', command: 'x' } as any) as any }
+test('good moment: a commit result past level 1 gets one line; the next one within ten minutes does not', async ($, on) => {
+  const box = { tokens: 300_000 }   // past level 1 (25% of 1M)
+  usage(on, box); mock.clock(on)
+  on('tool.run', () => ({ result: { stdout: '[main 2a41b7c] Fix the meter' } }))
+  const first = await bash($, ''); expect((first.context ?? []).join(' ')).toContain('natural break (commit done)')
+  const second = await bash($, ''); expect((second.context ?? []).join(' ')).not.toContain('natural break')
+})
+test('good moment: nothing below level 1, and a file can turn it off', async ($, on) => {
+  const box = { tokens: 100_000 }   // below level 1
+  usage(on, box); mock.clock(on)
+  on('tool.run', () => ({ result: { stdout: '[main 2a41b7c] Fix' } }))
+  expect(((await bash($, '')).context ?? []).join(' ')).not.toContain('natural break')
+})
+test('good moment: goodMoments false in a file turns the line off', async ($, on) => {
+  const box = { tokens: 300_000 }
+  usage(on, box, '{"goodMoments": false}'); mock.clock(on)
+  on('tool.run', () => ({ result: { stdout: '[main 2a41b7c] Fix' } }))
+  await say($, '')   // loads the file
+  expect(((await bash($, '')).context ?? []).join(' ')).not.toContain('natural break')
+})
+
+// ---- the note check on self_compact ----
+const SELF = { tool: 'mcp__selfcompact__self_compact' }
+const GOOD_NOTE = 'Goal: finish the config work. Done: schema, release script, first-run toast. Next step: the note check and its tests. Open risks: the real-session check has not run on CI yet, so the workflow is untested there. Files: hooks/register.ts.'
+test('self_compact: a short note is refused with one line and queues nothing; a full note is queued', async ($, on) => {
+  usage(on, { tokens: 100_000 }); mock.clock(on)
+  const short = await $.tool.run({ ...SELF, note: 'too short' } as any) as any
+  expect(String(short.result)).toContain('Refused: the note is not enough'); expect(String(short.result)).toContain('missing:')
+  expect(await say($, '')).not.toContain('queued')
+  const ok = await $.tool.run({ ...SELF, note: GOOD_NOTE } as any) as any
+  expect(String(ok.result)).toContain('Compaction queued')
+})
+test('a person can queue a short note with /selfcompact now (only the agent\'s note is checked)', async ($, on) => {
+  usage(on, { tokens: 100_000 }); mock.clock(on)
+  expect(await say($, 'now short but mine')).toContain('Compaction queued')
 })

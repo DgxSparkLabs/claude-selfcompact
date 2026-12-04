@@ -3,6 +3,8 @@ import type { Register } from 'claude-code'
 import { registerMeter } from './render'
 import { parseFileCfg, resolveFiles, MAX_BYTES } from './config'
 import type { FileCfg, Loaded, Resolved } from './config'
+import { checkNote } from './note'
+import { DEFAULT_MOMENTS, matchMoment, momentLine, momentDue } from './moments'
 import { DEFAULT_LEVELS, DEFAULT_FORCE, parseAt, atTokens, bandForPct, resolveLevels, fmt, softText, firmText, urgentText, hintText } from './levels'
 import type { LevelIn, RLevel } from './levels'
 export { parseFileCfg }
@@ -109,7 +111,7 @@ export function evalHints(rs: RLevel[], tokens: number, h: { crossed: string[]; 
 }
 
 export type Fired = { name: string; at: string; tokens: number; pct: number; t: number }
-export type HintsState = { crossed: string[]; last: number; forced?: boolean; forceHinted?: boolean; fired?: Fired[]; win?: number }
+export type HintsState = { good?: { at: number; shown: boolean }; crossed: string[]; last: number; forced?: boolean; forceHinted?: boolean; fired?: Fired[]; win?: number }
 const MAX_FIRED = 50
 export const meterAtom = atom({ plugin: 'selfcompact', key: 'meter' } as const, { text: '', tone: 'dim' } as { text: string; tone: Tone })
 let staleUsage = false   // set when a compaction just ended: the first request after it may still report the old token count
@@ -136,19 +138,16 @@ export function applyTexts(levels: LevelIn[], texts: Record<string, string>): Le
   return levels.map(l => { const t = (l.name && texts[l.name]) || texts[parseAt(l.at) ?? l.at]; return t ? { ...l, text: t } : l })
 }
 export function sessionOverride(sess: SessionLevels | undefined): boolean { return !!sess && !sess.off && (sess.levels.length > 0 || sess.force !== undefined) }
-let userCache: { t: number; v: UserCfg } | null = null
-async function getUserCfg($: any): Promise<UserCfg> {
-  if (userCache && Date.now() - userCache.t < 1_000) return userCache.v   // a /config change also clears it at once (config.set hook)
+// The plugin settings (the /config menu and the plugin's options screen) arrive as `options` when the hooks module loads. A change there reloads the module with the new options, so they apply live.
+export function readOptions(o: any): UserCfg {
   const v: UserCfg = {}
-  try {
-    const rows: any[] = await $.config.list()
-    const f = (k: string) => rows.find(r => r.key === 'selfcompact.' + k)?.value
-    if (typeof f('levels') === 'string') v.levels = f('levels')
-    if (typeof f('forceCompactionAt') === 'string') v.force = f('forceCompactionAt')
-    if (typeof f('hints') === 'boolean') v.hints = f('hints')
-  } catch { /* no config rows: defaults */ }
-  userCache = { t: Date.now(), v }; return v
+  if (typeof o?.levels === 'string') v.levels = o.levels
+  if (typeof o?.forceCompactionAt === 'string') v.force = o.forceCompactionAt
+  if (typeof o?.hints === 'boolean') v.hints = o.hints
+  return v
 }
+let pluginOptions: UserCfg = {}
+async function getUserCfg(_$: any): Promise<UserCfg> { return pluginOptions }
 // The JSON files, live: each is checked by size and modification time at every call (one cheap stat), and parsed again only when it changed.
 // A bad edit keeps the last good copy of that file (and shows the error). A file that is deleted, or bad on its first read, drops to the next scope.
 type OneFile = { sig: string; cfg: FileCfg | null; err: string | null; good: FileCfg | null; kept: boolean }
@@ -250,7 +249,7 @@ async function putMeta($: any, v: Meta) { return $.state.set(META, v, { lasts: '
 async function putHints($: any, v: HintsState) { return $.state.set(HINTS, v, { lasts: 'transcript' }) }
 async function putLevels($: any, v: SessionLevels) { return $.state.set(LEVELS, v, { lasts: 'transcript' }) }
 async function getHints($: any): Promise<HintsState> { return await read($, hintsAtom) }
-async function setHints($: any, crossed: string[], last: number, forced = false, fired?: Fired[], forceHinted?: boolean, win?: number) { const o = await getHints($); await putHints($, { crossed, last, forced, forceHinted: forceHinted ?? (forced ? !!o.forceHinted : false), fired: fired ?? (o.fired ?? []), win: win ?? o.win }) }
+async function setHints($: any, crossed: string[], last: number, forced = false, fired?: Fired[], forceHinted?: boolean, win?: number) { const o = await getHints($); await putHints($, { good: o.good, crossed, last, forced, forceHinted: forceHinted ?? (forced ? !!o.forceHinted : false), fired: fired ?? (o.fired ?? []), win: win ?? o.win }) }
 const jobAtom = atom(JOB, null as Job | null)
 const metaAtom = atom(META, { cycle: 0, delivered: 0, stamps: [] } as Meta)
 const hintsAtom = atom(HINTS, { crossed: [], last: 0, fired: [] } as HintsState)
@@ -294,7 +293,7 @@ async function wake($: any, job: Job, secs?: number, tokensAfter?: number) {
   const meta = await getMeta($)
   if (meta.delivered >= job.cycle) { await ev($, 'wake.dedupe', { cycle: job.cycle }); await putJob($, null); return }
   await putMeta($, { ...meta, delivered: job.cycle })   // set before the call (F4)
-  queuedMirror = false; await setHints($, [], 0)
+  queuedMirror = false; await setHints($, [], 0); { const g = (await getHints($)).good; if (g?.shown) await putHints($, { ...(await getHints($)), good: { at: g.at, shown: false } }) }
   await ev($, 'wake.submit', { cycle: job.cycle })
   try { $.ui.toast(`selfcompact: compacted${secs !== undefined ? ' in ' + Math.round(secs) + ' s' : ''}; continuing from the note`, { timeoutMs: 6000 }) } catch { /* toast only */ }
   // The note is also a named transcript row, so it survives a resume and the model can read it; the wake turn still repeats it.
@@ -430,6 +429,7 @@ async function checkHints($: any, v: Via): Promise<string | null> {
     if (c.off) { await setMeter($, [], tokens, window); return null }
     const forceTok = c.force ? atTokens(c.force, window) : NaN
     const d = evalHints(rs, tokens, h, forceTok, window)
+    if (d.reset && h.good?.shown) await putHints($, { ...(await getHints($)), good: { at: h.good.at, shown: false } })   // the context fell: a new crossing may show a line again
     await setMeter($, rs, tokens, window)
     await ev($, 'hint.check', { via: v.via, main: v.main, tokens, fire: d.fire?.name ?? null, deliverable: v.deliverable })
     let fired = h.fired ?? []
@@ -457,7 +457,8 @@ async function refreshMeter($: any) {
 
 function parseWhen(w: any): When { const x = String(w ?? '').trim().toLowerCase(); return x === 'idle' || x === 'after_agents' ? x : 'asap' }
 
-async function queueJob($: any, noteIn: string, whenIn?: any): Promise<string> {
+async function queueJob($: any, noteIn: string, whenIn?: any, checkTheNote = false): Promise<string> {
+  if (checkTheNote) { const bad = checkNote(noteIn); if (bad) { await ev($, 'job.refused.note', { len: noteIn.trim().length }); return bad } }   // the agent's own note is checked; a person's note and the forced compaction are not
   const when = parseWhen(whenIn)
   const note = (noteIn.trim() || '(no note)').slice(0, NOTE_CAP)
   const old = await getJob($)
@@ -486,13 +487,47 @@ async function projectWarning($: any) {
   } catch { /* a toast only */ }
 }
 
-export const register: Register = on => {
+// Text of a tool result, for matching: a string, or the stdout and stderr of a shell result, or its JSON.
+function resultText(r: any): string {
+  const v = r?.result
+  if (typeof v === 'string') return v
+  if (v && typeof v === 'object') return [v.stdout, v.stderr, v.output].filter(x => typeof x === 'string').join('\n') || JSON.stringify(v)
+  return ''
+}
+// A natural break (commit, push, passing tests) after a tool result, once the context is past the first level: one short line, once per crossing, at most one in ten minutes.
+async function goodMoment($: any, tool: string, r: any): Promise<string | null> {
+  try {
+    const c = await getCfg($); if (c.off || !c.levels.length) return null
+    const moments = lastInfo?.res.goodMoments ?? DEFAULT_MOMENTS
+    const name = matchMoment(tool, resultText(r), moments); if (!name) return null
+    const { context } = await $.session.usage()
+    const first = resolveLevels(c.levels, context.window)[0]
+    if (!first || (context.tokens ?? 0) < first.tokens) return null
+    const h = await getHints($)
+    if (!momentDue(h.good, Date.now())) return null
+    await putHints($, { ...h, good: { at: Date.now(), shown: true } })
+    await ev($, 'moment.shown', { name })
+    return momentLine(name)
+  } catch { return null }
+}
+
+// The first session after install: one short toast that says what the row above the prompt is and how to change it. The flag lives in $.store, which outlasts sessions.
+export const INTRO_TEXT = 'selfcompact is on. The row above the prompt shows your context size and when hints start. /selfcompact shows more; change the levels in /config or in a selfcompact.json file.'
+async function firstRun($: any) {
+  try {
+    const claim: any = await $.store.set('introSeen', true, { ifVersion: 0 })   // only the first caller sets it
+    if (claim?.isSet !== false) $.ui.toast(INTRO_TEXT, { timeoutMs: 15000 })
+  } catch { /* a toast only */ }
+}
+
+export const register: Register = (on, options) => {
+  pluginOptions = readOptions(options)
   registerMeter(on)
   on('session.start', async ($, e, next) => {
     const r = await next(e)
     await $.tool.register({
       name: 'self_compact',
-      description: 'Compact your own context after you end this turn, then continue from a note you write to yourself. Use it when your judgment says now is a good moment (a natural break, context getting full). The note is passed to the summarizer and given back to you after the compaction. At most 3 per hour. Finish your current reply after calling it. You choose WHEN: "asap" (default) = about 2 s after your turn ends, even while a background agent runs (it keeps running and its report still arrives); "idle" = only when the whole session is idle, pick it when a person is mid-conversation with you or you want nothing running; "after_agents" = wait until no background agent runs, pick it when an agent result must be in the summary.',
+      description: 'Compact your own context after you end this turn, then continue from a note you write to yourself. Use it when your judgment says now is a good moment (a natural break, context getting full). The note is passed to the summarizer and given back to you after the compaction. At most 3 per hour. The note needs at least 200 characters and must say the goal, what is done, the next step and the open risks; a shorter or incomplete note is refused with one line that says what is missing. Finish your current reply after calling it. You choose WHEN: "asap" (default) = about 2 s after your turn ends, even while a background agent runs (it keeps running and its report still arrives); "idle" = only when the whole session is idle, pick it when a person is mid-conversation with you or you want nothing running; "after_agents" = wait until no background agent runs, pick it when an agent result must be in the summary.',
       inputSchema: { type: 'object', properties: { note: { type: 'string', description: 'Note to self: goal, what is done, the next step, open risks, anything the summary must not lose. Max 200,000 characters. No secrets.' }, when: { type: 'string', enum: ['asap', 'idle', 'after_agents'], description: 'When to compact. asap (default): 2 s after your turn ends. idle: when the session is idle. after_agents: when no background agent runs.' } }, required: ['note'] },
     })
     await $.tool.register({ name: 'selfcompact_status', description: 'Check your context: tokens and percent, the next level, the force-compaction line, and a queued compaction if any (two short lines). Pass detail: true for every level, the hints that fired, and the config source. Read-only.', inputSchema: { type: 'object', properties: { detail: { type: 'boolean', description: 'true = full detail (all levels, fired hints)' } } } })
@@ -506,13 +541,14 @@ export const register: Register = on => {
       try { idle = (await $.session.info()).state?.status === 'idle' } catch { /* unknown */ }
       if (idle) later($, 0, () => onIdle($))   // a reload while idle raises no idle event
     }
+    await firstRun($)
     await projectWarning($)
     await refreshMeter($)   // show the live meter from the first turn, not a blank cell until the first hint check
     return r
   })
 
   on('tool.run', { tool: 'mcp__selfcompact__self_compact' }, async ($, e) => {
-    const text = await queueJob($, String((e as any).note ?? ''), (e as any).when)
+    const text = await queueJob($, String((e as any).note ?? ''), (e as any).when, true)
     return { result: text } as any
   }).catch(() => ({ result: 'self_compact failed inside the mod; use /compact instead.' } as any))
 
@@ -532,8 +568,11 @@ export const register: Register = on => {
     const r: any = await next(e)
     try {
       staleUsage = false   // a tool ran, so a response (with fresh usage) came before it
-      const txt = await checkHints($, { main: (e as any).agentId === undefined, deliverable: !!r && r.deny === undefined, via: 'tool' })
-      if (txt) return { ...r, context: [...(r.context ?? []), txt] }
+      const main = (e as any).agentId === undefined
+      const txt = await checkHints($, { main, deliverable: !!r && r.deny === undefined, via: 'tool' })
+      const moment = main && r && r.deny === undefined ? await goodMoment($, String((e as any).tool ?? ''), r) : null
+      const add = [txt, moment].filter((x): x is string => !!x)
+      if (add.length) return { ...r, context: [...(r.context ?? []), ...add] }
     } catch { /* a hint is never worth breaking a tool call */ }
     return r
   }).catch(($, e, next) => next(e))
@@ -549,14 +588,7 @@ export const register: Register = on => {
     return yield* next(e)
   })
 
-    // A change in the /config menu (or /plugin settings) reaches this running session at once: drop the cache and redraw the row.
-  on('config.set', async ($, e, next) => {
-    const r: any = await next(e)
-    if (String((e as any).key ?? '').startsWith('selfcompact.') && !r?.deny) { userCache = null; later($, 0, () => refreshMeter($)) }
-    return r
-  }).catch(($, e, next) => next(e))
-
-  // asap / after_agents trigger: a turn.complete. $.clock.after: never compact inline in the hook; one try per event.
+    // asap / after_agents trigger: a turn.complete. $.clock.after: never compact inline in the hook; one try per event.
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
     const agentId = (e as any).agentId
