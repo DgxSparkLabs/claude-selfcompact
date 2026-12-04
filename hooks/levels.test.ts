@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { DEFAULT_LEVELS, DEFAULT_FORCE, shouldForce, FORCED_NOTE, statusReport, parseAt, atTokens, resolveLevels, crossing, parseLevelArgs, nextText, meterView, wakeText, evalHints, resolveCfg, softText, firmText, urgentText, hintText, parseFileCfg, statusShort, sessionOverride, applyTexts } from './register'
+import { DEFAULT_LEVELS, DEFAULT_FORCE, shouldForce, FORCED_NOTE, statusReport, parseAt, atTokens, resolveLevels, crossing, parseLevelArgs, nextText, meterView, wakeText, evalHints, resolveCfg, softText, firmText, urgentText, hintText, parseFileCfg, statusShort, sessionOverride, applyTexts, modelIds } from './register'
 import { globMatch, resolveFiles, MAX_LEVELS } from './config'
 import type { Loaded } from './config'
 
@@ -250,4 +250,9 @@ test('applyTexts: a text goes to the level with that "at" or that name; others k
   expect(out).toEqual([{ at: '30%', text: 'a' }, { at: '180k', name: 'early', text: 'b' }, { at: '70%' }])
   const lv = [{ at: '40%' }]; expect(applyTexts(lv, {})).toBe(lv)
   expect(hintText(resolveLevels(applyTexts([{ at: '50%' }], { '50%': 'Wrap up.' }), W)[0]!, 500_000, W)).toContain('Wrap up.')
+})
+test('modelIds: the session model wins after a switch; the last request is the fallback', async () => {
+  expect(modelIds('claude-b', 'claude-a')).toEqual(['claude-b']); expect(modelIds('', 'claude-a')).toEqual(['claude-a']); expect(modelIds('', '')).toEqual([])
+  const f = L('user', { levels: [{ at: '30%' }], models: [['*a', { levels: [{ at: '10%' }] }]] })
+  expect(resolveFiles([f], modelIds('claude-b', 'claude-a')).model).toBeUndefined()   // switched to b: the pattern for a no longer applies
 })

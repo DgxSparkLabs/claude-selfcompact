@@ -209,12 +209,14 @@ async function getFiles($: any): Promise<Files> {
 let lastStepModel = '', lastEffort: string | undefined
 type Info = { files: Files; res: Resolved; ids: { session: string; step: string }; sess: SessionLevels | undefined; user: UserCfg }
 let lastInfo: Info | null = null
+// The ids a model pattern is tried against. The session's own model is the current one: right after a model switch the last request still names the old model, so it is used only when the session reports none.
+export function modelIds(session: string, step: string): string[] { return session ? [session] : step ? [step] : [] }
 async function modelId($: any): Promise<string> { try { return String(await $.session.model()) } catch { return '' } }
 async function getSessLevels($: any): Promise<SessionLevels> { try { return (((await $.state.get(LEVELS)) as any)?.value ?? null) as SessionLevels } catch { return null } }
 async function getCfg($: any): Promise<Cfg> {
   const files = await getFiles($), sess = await getSessLevels($)
   const ids = { session: await modelId($), step: lastStepModel }
-  const res = resolveFiles(files.loaded, [ids.session, ids.step], lastEffort)
+  const res = resolveFiles(files.loaded, modelIds(ids.session, ids.step), lastEffort)
   const user = await getUserCfg($)
   lastInfo = { files, res, ids, sess, user }
   const cfg = resolveCfg(sess, user, { levels: res.levels, force: res.force })

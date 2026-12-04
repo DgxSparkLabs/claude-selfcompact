@@ -17,7 +17,7 @@ People run Claude Code with other providers, gateways and model catalogs. So:
 
 - The mod has no list of model ids, effort names or window sizes.
 - A model rule is a glob the person writes (`*` any run, `?` one character). It must match the whole id. `gw/small-*` matches `gw/small-fast-7`. To match a prefix, end the pattern with `*`.
-- Patterns are matched against the ids the engine reports: `$.session.model()` and the `model` of the last main-agent request. Either one can match. `status all` prints both.
+- Patterns are matched against the id the engine reports in `$.session.model()`. The `model` of the last main-agent request is used only when the session reports none. Right after a model switch the last request still names the old model, so it must not match. `status all` prints both ids.
 - The window size comes from the engine (`$.session.usage().context.window`) every time. Never from a table.
 - Effort keys are free strings inside a model. The mod matches the key against the effort the engine reports on a request, written as text (a number `3` matches the key `"3"`). `low` and `high` are only examples in the docs.
 - An unknown model, or a model no pattern matches, gets the settings that are not inside a model block. That is not an error.
@@ -92,7 +92,7 @@ So a user-file model block still applies on top of a project file's default. A p
 
 | Fact | Source | Note |
 |---|---|---|
-| Model id | `$.session.model()` and `model` of the last `turn.step` | Both are matched and both are printed in `status all`. |
+| Model id | `$.session.model()` and `model` of the last `turn.step` | The session id is matched; the last request's id is the fallback. Both are printed in `status all`. |
 | Effort | the `effort` field of a `turn.step` event | Exposed only there. Absent when the model has none. Unknown until the first request of a session. A number is turned into text. |
 | Window | `$.session.usage().context.window` | The window the engine measures against, the compaction window when it is smaller than the model's. Changes with the model. |
 | Project folder | `$.session.root()`, or `configRoot` of `$.session.info()` | |
