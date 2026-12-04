@@ -34,14 +34,15 @@ function usage(on: any, box: { tokens: number }, file: string | null = null, pro
   on('config.list', () => ({ value: [] }))
 }
 
-test('the status line and the row above the prompt both show the descriptive text', async ($, on) => {
+test('the row above the prompt shows the descriptive text, and no second status line is set', async ($, on) => {
   const box = { tokens: 190_000 }
   usage(on, box)
   seen.length = 0
   mock.clock(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true } as any)
   const row = await meter($)
-  for (const t of [row, seen[seen.length - 1] ?? '']) for (const part of ['190k/1000k', '(19%)', 'selfcompact', 'next hint: level 1 at 25% (250k)', 'forced compact at 600k']) expect(t).toContain(part)
+  expect(seen.length).toBe(0)   // $.ui.status is never called: it showed the text twice
+  for (const t of [row]) for (const part of ['190k/1000k', '(19%)', 'selfcompact', 'next hint: level 1 at 25% (250k)', 'forced compact at 600k']) expect(t).toContain(part)
 })
 
 test('a /compact started by the person refreshes the meter to the new count (no queued job)', async ($, on) => {

@@ -88,7 +88,7 @@ Status output is short by default (see `README.md`). Hand tests that need the fu
 
 ## Config precedence
 
-Strongest first: `/selfcompact levels` (this session) > project file `.claude/selfcompact.json` > user file `selfcompact.json` (Claude config folder) > plugin `userConfig` fields > built-in defaults. Files are merged key by key and re-read when their modification time changes (`readOne` in `hooks/register.ts`). A bad file is ignored as a whole, reported in one line, and never silent. The status line and the row above the prompt are one text, built by `meterView` and set with `$.ui.status` wherever the meter atom is written.
+Strongest first: `/selfcompact levels` (this session) > project file `.claude/selfcompact.json` > user file `selfcompact.json` (Claude config folder) > plugin `userConfig` fields > built-in defaults. Files are merged key by key and re-read when their modification time changes (`readOne` in `hooks/register.ts`). A bad file is ignored as a whole, reported in one line, and never silent. The row above the prompt is one text, built by `meterView` and stored in the meter atom wherever it is written. `$.ui.status` is not used.
 
 ## Commits
 

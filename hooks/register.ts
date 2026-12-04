@@ -8,6 +8,7 @@ export type { LevelIn, RLevel }
 import type { Job, Meta } from '../types'
 
 // selfcompact changelog.
+// 0.7.3: one line only: the row above the prompt; $.ui.status is no longer set (it showed the same text twice).
 // 0.7.2: the meter row above the prompt and $.ui.status show a descriptive line that names selfcompact (context tokens/window, percent, next hint with tokens, forced-compact line, queued), set at every point the meter is written; the JSON file is re-read when it changes (no restart); a project file .claude/selfcompact.json overrides the user file.
 // 0.7.1: the default ladder is scaled down to 10 levels (25% to 58%) with the hard line at 60%; bands are soft below 27%, firm 27-47%, urgent from 47%; the hint text is unchanged.
 // 0.7.0: the context meter is refreshed after a compaction you start by hand (/compact) or the engine starts, and after a queue or a drop; /selfcompact and selfcompact_status print two short lines by default (full detail on request); an optional JSON file (selfcompact.json in the Claude config folder) sets the levels, the hint text per level and the hard stop.
@@ -420,7 +421,7 @@ async function checkHints($: any, v: Via): Promise<string | null> {
   })
 }
 async function setMeter($: any, rs: RLevel[], tokens: number, window: number) {
-  try { const c = await getCfg($); const m = meterView(rs, tokens, window, queuedMirror, c.off ? null : c.hard); await update($, meterAtom, () => m); $.ui.status(m.text); $.ui.invalidate('ui.render') } catch { /* the meter never breaks a turn */ }
+  try { const c = await getCfg($); const m = meterView(rs, tokens, window, queuedMirror, c.off ? null : c.hard); await update($, meterAtom, () => m); $.ui.invalidate('ui.render') } catch { /* the meter never breaks a turn */ }
 }
 
 async function refreshMeter($: any) {
