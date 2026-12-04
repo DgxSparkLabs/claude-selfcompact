@@ -391,4 +391,4 @@ MIT, see LICENSE.
 
 ## Testing
 
-Hand tests for agents and people, one folder per test: [tests/README.md](tests/README.md).
+Real-session tests (automatic), one folder per test: [tests/README.md](tests/README.md).
