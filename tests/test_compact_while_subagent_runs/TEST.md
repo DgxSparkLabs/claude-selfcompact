@@ -56,4 +56,4 @@ Fail: the compaction waits until the subagent ends (the idle event does not come
 
 ## Based on
 
-`hooks/register.ts` lines 4-5 (v0.4: asap needs no idle), 125-127 (`agentsRunning`), 148-152 (`after_agents` wait), 200-206 (`onTurnEnd`: main agent only for asap), 136-143 (wake text). Bench scenario V4-BUSY. The reasons for the design are in the busy-compaction findings of the project (compaction is accepted while a subagent runs, 3 of 3 tries; the subagent keeps running; its notice still starts a turn).
+`hooks/register.ts`: `agentsRunning`, the `after_agents` wait, `onTurnEnd` (main agent only for asap), `wake` text. Bench scenario V4-BUSY. The reasons for the design are in the busy-compaction findings of the project (compaction is accepted while a subagent runs, 3 of 3 tries; the subagent keeps running; its notice still starts a turn).

@@ -7,7 +7,7 @@ description: Run this FIRST, before any other test in tests/. It builds an isola
 
 ## Why this is mandatory
 
-The mod keeps your hint levels in one file per plugin, shared by every session (`$.store`, see `STORE_KEY` in `hooks/register.ts`). A test that types `/selfcompact levels 1% 2%` in the real plugin changes the levels of all your real sessions. So every test runs a COPY of the mod with other names.
+Since 0.6 the mod keeps a session's levels in that session's own state, so a `/selfcompact levels 1% 2%` in a test session does not change your other sessions. Per-session testing is safe. A test still runs a COPY of the mod with other names, so its tools, state owner and log stay apart from a real session.
 
 The copy needs four renames. All four are written inside `hooks/register.ts`, so the plugin name in `plugin.json` is not enough. Without the rename, Claude Code reports "registered the tool but no hook answered this call", or the state write is refused ("selfcompact owns that value").
 
@@ -29,7 +29,7 @@ In every other test file, read `/sctest` as the test copy's `/selfcompact`.
 
 ## Steps
 
-1. Save the hashes of the real store files, before anything runs:
+1. Save the hashes of the real plugin files, before anything runs:
    ```
    bash tests/test_setup_isolated/check_store.sh before
    ```
@@ -57,7 +57,7 @@ In every other test file, read `/sctest` as the test copy's `/selfcompact`.
    tc_check results
    ```
    Pass: a result starting `Context: <number> of <window> tokens`, and `tc_events` shows `session.start`.
-6. Check that the real store is untouched:
+6. Check that the real plugin files are untouched:
    ```
    bash tests/test_setup_isolated/check_store.sh after
    ```
@@ -86,4 +86,4 @@ Paste into the table in `tests/README.md`: the output of `claude --version`, the
 
 ## Based on
 
-`hooks/register.ts` lines 11-13 (state owner), 16 (`LOGDIR`), 99 (`STORE_KEY`), 277 and 290-295 (command and tool names), 365 (command matcher). The automated bench copies the mod and rewrites `LOGDIR` the same way. The rename of the tool names and the state owner was found by trying the copy: with only `plugin.json` changed, the status tool failed.
+`hooks/register.ts`: the state owner constants, `LOGDIR`, the command and tool names, and the command matcher. The automated bench copies the mod and rewrites `LOGDIR` the same way. The rename of the tool names and the state owner was found by trying the copy: with only `plugin.json` changed, the status tool failed.

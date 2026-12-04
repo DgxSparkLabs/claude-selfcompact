@@ -1,6 +1,6 @@
 # selfcompact: "Let the agent choose when to forget"
 
-A Claude Code mod. The agent watches its own context, decides when to compact, and writes a note to itself.
+A Claude Code mod. A mod is a plugin that hooks into the Claude Code session. It was tested on Claude Code 2.1.336. Older versions may not work. The agent watches its own context, decides when to compact, and writes a note to itself.
 
 The mod gives the agent context hints, a `self_compact` tool and a wake-up turn with its own note after the compaction.
 
@@ -41,14 +41,16 @@ The tool asks for permission each time unless you allow it. Add this to your set
 Try it first in a scratch folder, so no real work is compacted.
 
 1. Clone the repository: `git clone https://github.com/DgxSparkLabs/claude-selfcompact`
-2. Check the mod: `claude plugin validate claude-selfcompact`
-3. Make a scratch folder: `D="$(mktemp -d)" && cd "$D"`
-4. Start Claude Code with the mod: `claude --plugin-dir <path to the clone>`
-5. Set low levels, so a hint comes early: `/selfcompact levels 1% 2% hard off`
-6. Ask the agent to read a few files, then to call `self_compact` with a short note.
-7. Type `/selfcompact` to see the context, the levels and the queued job.
+2. Go into it: `cd claude-selfcompact`
+3. Check the manifest: `claude plugin validate .`
+4. Run the unit tests: `claude plugin test .` (runs `hooks/levels.test.ts`; expect 18 pass, 0 fail)
+5. Go back out, make a scratch folder and go into it: `cd .. && D="$(mktemp -d)" && cd "$D"`
+6. Start Claude Code with the mod: `claude --plugin-dir <path to the clone>`
+7. Set low levels, so a hint comes early: `/selfcompact levels 1% 2% hard off`
+8. Ask the agent to read a few files, then to call `self_compact` with a short note.
+9. Type `/selfcompact` to see the context, the levels and the queued job.
 
-Steps 5 and 6 look like this. The agent runs a tool, sees the hint and says what it said:
+Steps 7 and 8 look like this. The agent runs a tool, sees the hint and says what it said:
 
 ![A tool result carries a hint, and the agent reports it](media/hint/recording.svg)
 
@@ -60,7 +62,7 @@ Before and after one self-compaction. Left: the agent has queued `self_compact` 
 |---|---|
 | ![Before: self_compact was called and the compaction is queued](media/self-compact/before.svg) | ![After: the wake-up message holds the note and the agent continues](media/self-compact/after.svg) |
 
-- A meter above the prompt with text such as `ctx 3% · next 2%`. `/selfcompact` shows the longer form, `ctx 31k/1M (3%) · next: level 2 at 2% (20k)`.
+- A meter above the prompt with text such as `ctx 3% · next 27%`. `/selfcompact` shows the longer form, `ctx 31k/1M (3%) · next: level 2 at 2% (20k)`.
 - After a tool result, the agent mentions a `[selfcompact hint: level 1]` line and says what a compaction would lose.
 - After `self_compact`, the tool answers `Compaction queued (when: asap)`. About 2 seconds after the turn ends, the conversation compacts.
 - The agent then gets one message that starts with `[selfcompact wake, cycle 1]`. It repeats the note and goes on.
@@ -86,6 +88,8 @@ The default is 14 levels and a hard line at 90%. A level is a percent of the con
 | 13 | 86% | 860k |
 | 14 | 90% | 900k |
 | Hard line | 90% | 900k |
+
+Level 14 (90%) and the hard line (90%) are the same point. At 90% the forced compaction takes over.
 
 The wording of a hint follows how full the context is, not the level number. Below 40% the hint is a light nudge. From 40% to 70% it is firm: compact soon. From 70% up it is a strong urge. The meter colour follows the same three bands. An older scheme stayed too soft until the context was already very full.
 
@@ -164,7 +168,7 @@ sequenceDiagram
     Agent->>CC: 2. the agent runs a tool - tool.run
     CC->>Mod: 3. Claude Code lets the mod see the result - tool.run
     Mod->>CC: 4. the mod asks how full the context is - $.session.usage
-    Mod-->>Agent: 5. a level is crossed so the mod adds a hint to the result - context
+    Mod-->>Agent: 5. a level is crossed so the mod adds a hint to the tool result's context field
     Agent->>CC: 6. the agent decides to compact and calls self_compact with a note - tool.run
     CC->>Mod: 7. the mod saves the note as a queued job - $.state.set
     Agent->>CC: 8. the agent ends its turn - turn.complete
@@ -183,7 +187,7 @@ sequenceDiagram
 2. The agent works and runs a tool. [`tool.run`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-tool-run)
 3. Claude Code passes each tool result through the mod before the agent sees it. [`tool.run`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-tool-run)
 4. The mod reads the context size and compares it with the levels. [`$.session.usage`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-session-usage)
-5. When a new level is crossed, the mod adds one hint to the result. It marks the level as crossed, so the hint comes once. `context`
+5. When a new level is crossed, the mod adds one hint to the result. It marks the level as crossed, so the hint comes once. The hint rides on the `context` field of the tool result. `context` is a field, not an event.
 6. The agent weighs the hint. If now is a good moment, it calls `self_compact` with a note to itself. `self_compact` is the tool that queues the compaction.
 7. The mod stores the note, the choice of `when` and a counter in session state. A reload of the mod loses nothing. [`$.state`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-state-set)
 8. The agent finishes its reply. Claude Code raises the end of the turn. [`turn.complete`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-turn-complete)
@@ -217,6 +221,7 @@ The key idea: the engine only counts tokens. The agent knows what it is doing. S
 - Event [`tool.run`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-tool-run), once with a matcher for each of the two tools, once for every tool: answer the tools, and add the hint to the result with [`$.session.usage`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-session-usage).
 - Event `turn.step`: the same hint check at every model request of the main agent. One shared check and one crossed set mean a level fires once, whichever path sees it first. The meter above the prompt (`hooks/render.tsx`) updates here too.
 - Event [`turn.complete`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-turn-complete) with [`$.clock.after`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-dollar-clock-after): start a queued compaction 2 seconds after the turn.
+- Event `ui.render`: draws the meter (`hooks/render.tsx`) above the prompt.
 - Event [`session.state`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-session-state): start a queued compaction at an idle moment, and recover after a reload.
 - Event [`session.compact`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-session-compact): when you type `/compact` or the engine compacts, add the note to the instructions and send the wake-up.
 - Event [`command.run`](https://github.com/DgxSparkLabs/claude-mods-showcase/blob/master/docs/DOLLAR_REFERENCE.md#ref-command-run): answer `/selfcompact`.
@@ -238,7 +243,7 @@ Files: `hooks/register.ts` is the module. `hooks/render.tsx` draws the meter. `h
 
 ## Recorded on / Version
 
-Version 0.6.1. Tested on Claude Code 2.1.336. A scripted test bench ran the earlier versions in real terminal sessions with a small model. Scenarios: messages typed during a compaction, a mod reload during a compaction, three compactions in an hour, a busy session, background subagents.
+Version 0.6.1. The recordings and test bench runs predate 0.6. They do not show the 0.6 features: the `turn.step` hints, the meter, the bands and per-session levels. Tested on Claude Code 2.1.336. A scripted test bench ran the earlier versions in real terminal sessions with a small model. Scenarios: messages typed during a compaction, a mod reload during a compaction, three compactions in an hour, a busy session, background subagents.
 
 ## License
 

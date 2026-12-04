@@ -6,9 +6,9 @@ An agent can read a `TEST.md`, run the commands, and report a result. The tests 
 
 ## Rules
 
-1. Run `test_setup_isolated` first. It makes a copy of the mod under other names. The mod keeps its levels in one file shared by every session, so a test command in the real plugin would change the levels of your real sessions.
+1. Run `test_setup_isolated` first. It makes a copy of the mod under other names. Since 0.6 the mod keeps a session's levels in that session's own state, so a `/selfcompact levels` in a test session does not change another session. The copy still keeps tool names and the log apart, and keeps the tests away from a session that does real work.
 2. Use a scratch folder, a cheap model, and a fresh session for each test (`tc_stop; tc_fresh; tc_start`).
-3. Check the real store before and after (`check_store.sh`). It must be unchanged.
+3. Check the real plugin files before and after (`check_store.sh`). They must be unchanged.
 4. A test that sets its own levels leaves them in the copy's store. Run `tc_reset_levels` before the next test, or a leftover low hard line forces compactions in it.
 5. Do not type test commands into a session that does real work.
 
@@ -16,7 +16,7 @@ An agent can read a `TEST.md`, run the commands, and report a result. The tests 
 
 | Folder | What it proves | Time |
 |---|---|---|
-| `test_setup_isolated/` | The isolated copy works and the real store is untouched. Mandatory first step. | 3 min |
+| `test_setup_isolated/` | The isolated copy works and the real plugin files are untouched. Mandatory first step. | 3 min |
 | `test_hint_fires_once_per_level/` | One hint per level, in order, no repeat. | 3 min |
 | `test_compact_waits_for_turn_end_and_wakes_with_note/` | The compaction starts after the turn ends. One wake repeats the note. | 2 min |
 | `test_messages_during_compaction_kept/` | Two messages typed during a compaction are not lost or merged. | 1.5 min |
@@ -39,7 +39,7 @@ Each test names the helper functions it uses. They come from `test_setup_isolate
 
 - The tests need a real model, so a run costs a little and can be slow or flaky. A start failure (the trust question) is handled by `tc_start`. Run a failing test a second time before you call it a fail.
 - Text typed while a turn runs merges into that turn. The helpers wait for idle before typing, except where a test needs the opposite.
-- `test_reload_and_resume` lists behaviour that is broken today (shared store, no hint while only subagents work, Esc can start a queued compaction). Those checks are expected to fail until the next version.
+- `test_reload_and_resume` lists behaviour that is broken today (no hint while only subagents work, Esc can start a queued compaction). Those checks are expected to fail until the next version.
 - The forced compaction at the hard line is the least tested part. See its test.
 - Not covered: Pi, `claude -p` (headless), other models, other versions.
 

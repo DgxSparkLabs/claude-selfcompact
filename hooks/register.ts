@@ -3,21 +3,22 @@ import type { Register } from 'claude-code'
 import { registerMeter } from './render'
 import type { Job, Meta } from '../types'
 
-// selfcompact 0.6.1 (12-04, owner call turns 250-253): (a) hint BANDS now follow absolute context fill (soft <40%, firm 40-70%, urgent >=70%) via bandForPct, not level rank — the old floor(i*3/n) left his 14 levels reading 'soft' until ~55%, so he ignored them; firm now opens at 42%. (b) METER no longer goes stale right after a compaction: wake() sets it from the compaction's known tokensAfter (usage() can still report the pre-compaction count), and session.start refreshes it so it is never blank. Note cap already 200k (his turn 26).
-// selfcompact 0.6 (12-04): (0) levels set by /selfcompact live in $.state of THAT session (lasts with the transcript), never in the plugin-wide $.store (live bug 12-04 07:12: a test session replaced the lead's levels); defaults come from the userConfig fields levels/hard/hints (read via $.config), else DEFAULT_*; /selfcompact levels off|default; toasts on queued/done/dropped; typed atoms. (1) hints also at every MAIN-agent model request (turn.step) so a stretch without a tool call still gets its hint; one shared check, one crossed set, a mutex, so a level fires once whichever path sees it first; (2) a live meter in the BesidePrompt cell (replaces the status line); (3) the note is also a named transcript row selfcompact.note, appended after the compaction; (4) log dir from the session scratchpad, no hard-coded path; (5) the wake says how long the compaction took.
-// selfcompact 0.5 (12-04): hint levels are `at` strings ("180k", "180000", "60%"), any count, any mix; resolved against context.window at each check; levels persist in $.store, the crossed set in $.state (a hot reload cannot repeat a hint).
-// selfcompact 0.4 (12-04): the agent chooses WHEN (asap | idle | after_agents). asap compacts 2 s after the main agent's turn.complete, no idle gate (probe: compact is accepted while a background agent runs).
-// selfcompact 0.3 (12-04). Design: docs/plans/selfcompact/findings_probe_1204.md + premortem_fmea.md.
-// Rules: no hook on prompt.submit (a person's message is never held, F1); a compaction starts from one of three triggers: asap (2 s after the main agent's turn.complete), idle (a session.state idle event), after_agents (turn end with no agent running); one try per event, no polling loop; job phase lives in $.state so a
-// reload loses nothing; one wake per cycle (deliveredCycle, F4); max 3 cycles per hour (F17);
-// the log is one file per event and never holds the note text (F10, F12).
+// selfcompact changelog.
+// 0.6.1: hint bands follow absolute context fill (soft below 40%, firm 40-70%, urgent from 70%) instead of level rank; the meter is refreshed right after a compaction and at session start.
+// 0.6: a session keeps its own levels in $.state (userConfig fields levels/hard/hints give the defaults); hints also fire at every main-agent model request (turn.step); a live meter above the prompt; the note is also a named transcript row (selfcompact.note); the log dir comes from the session scratchpad; the wake text says how long the compaction took.
+// 0.5: hint levels are `at` strings ("180k", "180000", "60%"), any count, any mix, resolved against the context window at each check.
+// 0.4: the agent chooses when to compact (asap | idle | after_agents); asap runs 2 s after the main agent's turn ends.
+// 0.3: first public design.
+// Rules: no hook on prompt.submit (a person's message is never held); a compaction starts from one of three triggers: asap (2 s after the main agent's turn.complete), idle (a session.state idle event), after_agents (turn end with no agent running); one try per event, no polling loop; job phase lives in $.state so a
+// reload loses nothing; one wake per cycle; max 3 cycles per hour;
+// the log is one file per event and never holds the note text.
 const JOB = { plugin: 'selfcompact', key: 'job' } as const
 const META = { plugin: 'selfcompact', key: 'meta' } as const
 const HINTS = { plugin: 'selfcompact', key: 'hints' } as const
 const LEVELS = { plugin: 'selfcompact', key: 'levels' } as const
 export const DEFAULT_LEVELS = ['27%', '34%', '42%', '50%', '55%', '60%', '65%', '70%', '78%', '80%', '82%', '84%', '86%', '90%']   // the one place to change the defaults (his list, 12-04 06:31)
 export const DEFAULT_HARD = '90%'   // past this the mod forces a compact itself; /selfcompact levels ... hard off|<x>
-const NOTE_CAP = 200_000  // his call 12-04 04:2x turn 26
+const NOTE_CAP = 200_000
 const MAX_PER_HOUR = 3
 const AFTER_MS = 2000
 const DEADLINE_MS = 180_000
@@ -46,9 +47,7 @@ export function wordsFor(rank: number, n: number): string {
   if (third === 1) return 'context is full enough that a compact soon is likely better than later'
   return 'context is nearly full; compact now unless something would be lost'
 }
-// Band by ABSOLUTE context fill, not level rank (owner 12-04 call turns 252-253: the hints must pressure
-// earlier; with 14 levels the old floor(i*3/n) rank-thirds left 27-55% all 'soft', so they were ignored
-// until ~50%). soft < 40%, firm 40-70%, urgent >= 70%. A token level is banded by its resolved pct too.
+// Band by ABSOLUTE context fill, not level rank (the hints must pressure earlier; with 14 levels the old floor(i*3/n) rank-thirds left 27-55% all 'soft'). soft < 40%, firm 40-70%, urgent >= 70%. A token level is banded by its resolved pct too.
 export function bandForPct(pct: number): 'soft' | 'firm' | 'urgent' {
   return pct >= 70 ? 'urgent' : pct >= 40 ? 'firm' : 'soft'
 }
@@ -225,7 +224,7 @@ async function wake($: any, job: Job, secs?: number, tokensAfter?: number) {
   await putJob($, null)
   // Right after a compaction $.session.usage() can still report the PRE-compaction token count
   // (the staleUsage window), which made the meter disagree with Claude's live status line
-  // (owner 12-04 call turn 250). Set the meter from the compaction's known tokensAfter instead;
+  // Set the meter from the compaction's known tokensAfter instead;
   // the window is constant, so only the count needs the fresh value.
   if (typeof tokensAfter === 'number' && Number.isFinite(tokensAfter)) {
     try { const { context } = await $.session.usage(); const c = await getCfg($); await setMeter($, c.off ? [] : resolveLevels(c.levels, context.window), tokensAfter, context.window) } catch { await refreshMeter($) }
@@ -330,7 +329,7 @@ function armDeadline($: any, job: Job) {
   later($, left, () => deadline($, job.cycle))
 }
 
-// Hint wording by band (owner 12-04 08:23: more enticing, still honest). soft = light nudge; firm = recommend now and name the cost of waiting; urgent = strongly urge, say how close the forced compaction is (only when a hard line is set).
+// Hint wording by band (more enticing, still honest). soft = light nudge; firm = recommend now and name the cost of waiting; urgent = strongly urge, say how close the forced compaction is (only when a hard line is set).
 const HOW = 'To compact, call the self_compact tool with a note to yourself (goal, done, next step, open risks).'
 export function softText(head: string): string {
   return `${head} There is still room. This is a hint, not a rule. Weigh it against your current work: name what you are doing now and what a compact now would lose (for example a test run in the middle, output you still need). Ask yourself: is a yes-or-no choice right here, or does the work decide the moment? ${HOW} Otherwise carry on.`

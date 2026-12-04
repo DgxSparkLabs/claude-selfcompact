@@ -64,4 +64,4 @@ The author did not run this check by hand. It follows the automated scenario for
 
 ## Based on
 
-`hooks/register.ts` lines 136-143 (`wake`: one wake per cycle, text), 146-175 (`tryCompact`), 188-206 (`maybeForce`, `onTurnEnd`), 338-344 (`turn.complete` plus 2 s), 253-265 (`queueJob` and the tool answer), 22 (`NOTE_RULE`). Checked by hand on Claude Code 2.1.336 with haiku while writing this test: events `job.queued`, `compact.call`, `compact.ok`, `wake.submit`; one boundary; one wake; `WOKE-1`.
+`hooks/register.ts`: `wake` (one wake per cycle, text), `tryCompact`, `maybeForce`, `onTurnEnd`, the `turn.complete` hook (plus 2 s), `queueJob` and the tool answer, `NOTE_RULE`. Checked by hand on Claude Code 2.1.336 with haiku while writing this test: events `job.queued`, `compact.call`, `compact.ok`, `wake.submit`; one boundary; one wake; `WOKE-1`.

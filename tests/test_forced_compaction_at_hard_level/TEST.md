@@ -67,4 +67,4 @@ Claude Code 2.1.336, haiku, one run: context 33,883 at start, hard line 38,883. 
 
 ## Based on
 
-`hooks/register.ts` lines 46-50 (`shouldForce`, `FORCED_NOTE`), 188-198 (`maybeForce`: main agent turn end, once per crossing, calls the normal queue so the cap applies), 313-329 (hard-line hint), 62-74 (`hard` argument).
+`hooks/register.ts`: `shouldForce`, `FORCED_NOTE`, `maybeForce` (main agent turn end, once per crossing, calls the normal queue so the cap applies), the hard-line hint, and `parseLevelArgs` (`hard` argument).

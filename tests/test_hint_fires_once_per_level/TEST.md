@@ -69,4 +69,4 @@ Levels live in the copy's store, so no cleanup of the real mod is needed. But th
 
 ## Based on
 
-`hooks/register.ts` lines 305-333 (`tool.run` hook: crossing check, one hint per level, `hint.fired` event, `hint.pending` when no hint can be delivered), lines 76-96 (status text). Automated scenarios V5-FIRE and V5-LEVELS of the bench.
+`hooks/register.ts`: `evalHints` and the `tool.run` hook (crossing check, one hint per level, `hint.fired` event, `hint.pending` when no hint can be delivered), `statusReport` (status text). Automated scenarios V5-FIRE and V5-LEVELS of the bench.

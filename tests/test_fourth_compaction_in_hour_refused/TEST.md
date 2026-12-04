@@ -50,4 +50,4 @@ The four outputs of step 2.
 
 ## Based on
 
-`hooks/register.ts` line 18 (`MAX_PER_HOUR = 3`), lines 250-265 (`queueJob`: refusal text and the `job.refused.cap` event; timestamps kept in the session state key `META`). Automated bench scenarios V4-B12 and V3-B12.
+`hooks/register.ts`: `MAX_PER_HOUR = 3`, `queueJob` (refusal text and the `job.refused.cap` event; timestamps kept in the session state key `META`). Automated bench scenarios V4-B12 and V3-B12.
