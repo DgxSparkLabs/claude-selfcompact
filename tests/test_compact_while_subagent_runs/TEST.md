@@ -44,7 +44,7 @@ Fail: the compaction waits until the subagent ends (the idle event does not come
 
 ## Related: after_agents and idle
 
-`when: after_agents` waits until `$.agent.list()` shows no running agent (event `compact.wait_agents`). `when: idle` waits for the idle event, which does not come while a subagent runs. Both paths are in the code but the automated bench did not run them. To try one: replace `'asap'` in the prompt by `'after_agents'`. Expected: `compact.wait_agents` events, then `compact.call` about 2 seconds after the subagent ends. The author did not run this by hand.
+`when: after_agents` waits until `$.agent.list()` shows no running agent (event `compact.wait_agents`). `when: idle` waits for the idle event, which does not come while a subagent runs. Both paths are in the code but this test does not run them. To try one: replace `'asap'` in the prompt by `'after_agents'`. Expected: `compact.wait_agents` events, then `compact.call` about 2 seconds after the subagent ends. The author did not run this by hand.
 
 ## Evidence to keep
 
@@ -56,4 +56,4 @@ Fail: the compaction waits until the subagent ends (the idle event does not come
 
 ## Based on
 
-`hooks/register.ts`: `agentsRunning`, the `after_agents` wait, `onTurnEnd` (main agent only for asap), `wake` text. Bench scenario V4-BUSY. The reasons for the design are in the busy-compaction findings of the project (compaction is accepted while a subagent runs, 3 of 3 tries; the subagent keeps running; its notice still starts a turn).
+`hooks/register.ts`: `agentsRunning`, the `after_agents` wait, `onTurnEnd` (main agent only for asap), `wake` text.

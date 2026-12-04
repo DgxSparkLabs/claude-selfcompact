@@ -1,9 +1,9 @@
 {
   "levels": [
     "40%",
-    { "at": "180k", "name": "early", "text": "The context is getting large. If you are at a natural pause, compact now with a short note." },
+    { "at": "180k", "name": "early", "text": "Compact soon, at a natural pause." },
     "70%",
-    { "at": "85%", "text": "Compact now. Write the note first: goal, what is done, the next step." }
+    { "at": "85%", "text": "Compact now. Write the note first." }
   ],
   "hard": "92%",
   "models": {

@@ -51,4 +51,4 @@ The `tc_check users` and `tc_check assistant` output and a terminal screenshot t
 
 ## Based on
 
-`hooks/register.ts`: no hook on a person's message; `wake` text ("If a message from the person arrived after the compaction, answer it first"); `NOTE_RULE`. The automated bench scenarios V4-B5 and V3-B5 type the same two messages after `compact.call` and check order, replies, one compaction and one wake.
+`hooks/register.ts`: no hook on a person's message; `wake` text ("If a message from the person arrived after the compaction, answer it first"); `NOTE_RULE`.

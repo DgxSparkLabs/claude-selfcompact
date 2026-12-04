@@ -11,10 +11,16 @@ cp -r "$SRC/.claude-plugin" "$SRC/hooks" "$SRC/types" "$MOD/"
 sed -i 's/"name": "selfcompact"/"name": "selfcompact-test"/' "$MOD/.claude-plugin/plugin.json"
 # 2. the tool names and the slash command are written inside register.ts: rename them too, or the renamed copy registers tools nobody answers
 sed -i "s/mcp__selfcompact__/mcp__selfcompact-test__/g; s/plugin: 'selfcompact', key/plugin: 'selfcompact-test', key/g; s/name: 'selfcompact', description/name: 'sctest', description/; s/command: 'selfcompact' }/command: 'sctest' }/" "$MOD/hooks/register.ts"
+# the meter row (render.tsx) reads the same state atom as register.ts: rename it there too, or the row stays empty in the copy
+sed -i "s/plugin: 'selfcompact', key/plugin: 'selfcompact-test', key/g" "$MOD/hooks/render.tsx"
+grep -q "plugin: 'selfcompact-test', key: 'meter'" "$MOD/hooks/render.tsx" || { echo "meter atom rename failed"; exit 1; }
+# the named transcript rows must start with the plugin name too
+sed -i "s/name: 'selfcompact\.hint'/name: 'selfcompact-test.hint'/; s/name: 'selfcompact\.note'/name: 'selfcompact-test.note'/" "$MOD/hooks/register.ts"
+grep -q "selfcompact-test.hint" "$MOD/hooks/register.ts" || { echo "hint row rename failed"; exit 1; }
 grep -q "mcp__selfcompact-test__self_compact" "$MOD/hooks/register.ts" || { echo "tool rename failed"; exit 1; }
 grep -q "command: 'sctest'" "$MOD/hooks/register.ts" || { echo "command rename failed"; exit 1; }
 grep -q "plugin: 'selfcompact-test', key: 'job'" "$MOD/hooks/register.ts" || { echo "state owner rename failed"; exit 1; }
-# 3. no log folder to rewrite: 0.6 logs into the session scratchpad; env.sh finds it by session id (tc_logdir)
+# 3. no log folder to rewrite: the mod logs into the session scratchpad; env.sh finds it by session id (tc_logdir)
 grep -q "\"name\": \"selfcompact-test\"" "$MOD/.claude-plugin/plugin.json" || { echo "name edit failed"; exit 1; }
 # 4. let the agent call the test copy's tools without a permission prompt
 cat > "$REPO/.claude/settings.json" <<JSON

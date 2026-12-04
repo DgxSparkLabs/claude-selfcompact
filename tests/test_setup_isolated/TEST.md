@@ -7,7 +7,7 @@ description: Run this FIRST, before any other test in tests/. It builds an isola
 
 ## Why this is mandatory
 
-Since 0.6 the mod keeps a session's levels in that session's own state, so a `/selfcompact levels 1% 2%` in a test session does not change your other sessions. Per-session testing is safe. A test still runs a COPY of the mod with other names, so its tools, state owner and log stay apart from a real session.
+The mod keeps a session's levels in that session's own state, so a `/selfcompact levels 1% 2%` in a test session does not change your other sessions. Per-session testing is safe. A test still runs a COPY of the mod with other names, so its tools, state owner and log stay apart from a real session.
 
 The copy needs four renames. All four are written inside `hooks/register.ts`, so the plugin name in `plugin.json` is not enough. Without the rename, Claude Code reports "registered the tool but no hook answered this call", or the state write is refused ("selfcompact owns that value").
 
@@ -38,7 +38,7 @@ In every other test file, read `/sctest` as the test copy's `/selfcompact`.
    ```
    bash tests/test_setup_isolated/setup.sh <clone>
    ```
-   It prints `TC_ROOT=<folder>`. The folder holds `mod/` (the copy), `repo/` (the scratch repo), `log/` (unused since 0.6). It stops with a message if one of the renames did not take effect.
+   It prints `TC_ROOT=<folder>`. The folder holds `mod/` (the copy), `repo/` (the scratch repo), `log/` (unused: the log goes to the session scratchpad). It stops with a message if one of the renames did not take effect.
 3. In every new shell, load the helpers:
    ```
    export TC_ROOT=<folder from step 2>
@@ -86,4 +86,4 @@ Paste into the table in `tests/README.md`: the output of `claude --version`, the
 
 ## Based on
 
-`hooks/register.ts`: the state owner constants, the command and tool names, and the command matcher. 0.6 writes the log into the session's own scratchpad (`<scratchpad>/selfcompact-log`). The harness and the automated bench find it by session id, so no constant is rewritten. The rename of the tool names and the state owner was found by trying the copy: with only `plugin.json` changed, the status tool failed.
+`hooks/register.ts`: the state owner constants, the command and tool names, and the command matcher. The mod writes the log into the session's own scratchpad (`<scratchpad>/selfcompact-log`). The harness finds it by session id, so no constant is rewritten. The rename of the tool names and the state owner was found by trying the copy: with only `plugin.json` changed, the status tool failed.

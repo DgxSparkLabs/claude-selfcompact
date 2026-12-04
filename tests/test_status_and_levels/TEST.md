@@ -72,6 +72,6 @@ The screen text of steps 1 to 5 (`tc_screen` into a file) and the status tool te
 
 ## Based on
 
-`hooks/register.ts`: `parseAt`, `atTokens`, `parseLevelArgs` (`name=40%`, `hard`), `statusReport`, the meter text, the `/selfcompact levels` command (error text, list text). Bench scenarios V5-LEVELS (list shows percent and tokens, status tool fields).
+`hooks/register.ts`: `parseAt`, `atTokens`, `parseLevelArgs` (`name=40%`, `hard`), `statusReport`, the meter text, the `/selfcompact levels` command (error text, list text).
 
 Steps 1 to 4 were run by hand on Claude Code 2.1.336 while writing this file; the outputs above are what the screen showed.

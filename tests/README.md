@@ -6,7 +6,7 @@ An agent can read a `TEST.md`, run the commands, and report a result. The tests 
 
 ## Rules
 
-1. Run `test_setup_isolated` first. It makes a copy of the mod under other names. Since 0.6 the mod keeps a session's levels in that session's own state, so a `/selfcompact levels` in a test session does not change another session. The copy still keeps tool names and the log apart, and keeps the tests away from a session that does real work.
+1. Run `test_setup_isolated` first. It makes a copy of the mod under other names. The mod keeps a session's levels in that session's own state, so a `/selfcompact levels` in a test session does not change another session. The copy keeps tool names and the log apart, and keeps the tests away from a session that does real work.
 2. Use a scratch folder, a cheap model, and a fresh session for each test (`tc_stop; tc_fresh; tc_start`).
 3. Check the real plugin files before and after (`check_store.sh`). They must be unchanged.
 4. A test that sets its own levels leaves them in the copy's store. Run `tc_reset_levels` before the next test, or a leftover low hard line forces compactions in it.
@@ -18,7 +18,7 @@ Before the hand tests, `claude plugin test .` runs the unit and hook tests (no m
 
 ## The short status output
 
-Since 0.7 the status is short by default. A bare `/sctest` (the test copy of `/selfcompact`) answers one line. The `selfcompact_status` tool answers two short lines, and a third only when a compaction is queued. The hand tests that read the full text (levels, hints fired, hard limit) ask for it: `/sctest status all`, or the tool with `detail true`.
+The status is short by default. A bare `/sctest` (the test copy of `/selfcompact`) answers one line. The `selfcompact_status` tool answers two short lines, and a third only when a compaction is queued. The hand tests that read the full text (levels, hints fired, hard limit) ask for it: `/sctest status all`, or the tool with `detail true`.
 
 ## The tests, in the order to run them
 
@@ -47,7 +47,7 @@ Each test names the helper functions it uses. They come from `test_setup_isolate
 
 - The tests need a real model, so a run costs a little and can be slow or flaky. A start failure (the trust question) is handled by `tc_start`. Run a failing test a second time before you call it a fail.
 - Text typed while a turn runs merges into that turn. The helpers wait for idle before typing, except where a test needs the opposite.
-- `test_reload_and_resume` lists behaviour that is broken today (no hint while only subagents work, Esc can start a queued compaction). Those checks are expected to fail until the next version.
+- `test_reload_and_resume` lists open checks (hints while only subagents work, Esc with a queued compaction). They were not all run; a result there is new information.
 - The forced compaction at the hard line is the least tested part. See its test.
 - Not covered: Pi, `claude -p` (headless), other models, other versions.
 

@@ -38,7 +38,7 @@ Fail: a fourth compaction runs, the refusal text is missing, or fewer than three
 
 ## What was seen when this was written
 
-Bench scenario V4-B12 on Claude Code 2.1.336 with haiku: 3 wakes, 3 compactions, 1 refusal, cap event logged.
+Seen on Claude Code 2.1.336 with haiku: 3 wakes, 3 compactions, 1 refusal, cap event logged.
 
 ## Evidence to keep
 
@@ -50,4 +50,4 @@ The four outputs of step 2.
 
 ## Based on
 
-`hooks/register.ts`: `MAX_PER_HOUR = 3`, `queueJob` (refusal text and the `job.refused.cap` event; timestamps kept in the session state key `META`). Automated bench scenarios V4-B12 and V3-B12.
+`hooks/register.ts`: `MAX_PER_HOUR = 3`, `queueJob` (refusal text and the `job.refused.cap` event; timestamps kept in the session state key `META`).

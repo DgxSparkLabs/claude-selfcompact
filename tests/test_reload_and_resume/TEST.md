@@ -1,6 +1,6 @@
 ---
 name: test_reload_and_resume
-description: Run this to check that a hot reload of the mod during a compaction gives exactly one compaction and one wake, and that a reload does not repeat a hint. Also lists what is known broken today, with a check for each that is expected to fail until the next version.
+description: Run this to check that a hot reload of the mod during a compaction gives exactly one compaction and one wake, and that a reload does not repeat a hint. Also lists open checks that were not all run.
 ---
 
 # test_reload_and_resume
@@ -51,12 +51,11 @@ Fail: two wakes, two compactions, or no wake at all.
 
 ## Known gaps today
 
-K1 is fixed in 0.6. The other checks below are expected to FAIL (the ideal result does not happen) until a later version. If one passes, update this file.
+The checks below are open: the ideal result is stated, and the author did not run every one. If a result differs from the ideal, say so in your report.
 
-- K1, levels per session. Fixed in 0.6: a session keeps its levels in its own `$.state`. Check: start a second session with the same copy, in another tmux session: `tmux new-session -d -s sc-test-b -x 200 -y 50 -c "$TC_REPO" "claude --plugin-dir '$TC_MOD' --setting-sources project,local --model haiku"`. In the first session type `/sctest levels 5k 6k hard off`. In `sc-test-b` type `/sctest` and read `tmux capture-pane -t =sc-test-b: -p`. Expected: session b keeps the 14 defaults. Remove the second session with `tmux kill-session -t =sc-test-b`.
-- K2, hints wait while only subagents work. A hint is added only to the result of a tool call by the main agent. A tool call inside a subagent gets none; the mod logs `hint.pending` with `why: "subagent tool"` and waits for the next main-agent tool result. Check: set levels just above the context, ask the main agent to start a background subagent that reads the three seed files, and to run no tool itself. Ideal: the main agent is told. Today: `tc_events` shows `hint.pending` and `tc_check hints` stays empty until the main agent runs a tool. `hint.pending` lines were seen by accident in a run of `test_compact_while_subagent_runs`; the full check was not run by the author.
-- K3, no hint without a tool call. A turn that only writes text crosses a level and no hint comes until the next tool result. Same code path as K2.
-- K4, Esc starts a queued compaction. Reported in live use: when a compaction is queued and you press Esc to stop the running turn, the interrupt can raise the idle event, and the compaction starts at once. Check: ask for a long text (`Write a story of 1200 words, no tools`), type `/sctest now test` while it writes, press Esc (`tc_keys Escape`), and read `tc_events`. Ideal: the job waits for the end of a normal turn. Today: `compact.call` may follow the Esc. Not reproduced by the author.
+- K1, levels per session. A session keeps its levels in its own `$.state`. Check: start a second session with the same copy, in another tmux session: `tmux new-session -d -s sc-test-b -x 200 -y 50 -c "$TC_REPO" "claude --plugin-dir '$TC_MOD' --setting-sources project,local --model haiku"`. In the first session type `/sctest levels 5k 6k hard off`. In `sc-test-b` type `/sctest` and read `tmux capture-pane -t =sc-test-b: -p`. Expected: session b keeps the built-in defaults. Remove the second session with `tmux kill-session -t =sc-test-b`.
+- K2, hints wait while only subagents work. A hint is added only to the result of a tool call by the main agent. A tool call inside a subagent gets none; the mod logs `hint.pending` with `why: "subagent tool"` and waits for the next main-agent tool result. Check: set levels just above the context, ask the main agent to start a background subagent that reads the three seed files, and to run no tool itself. Ideal: the main agent is told at its next model request. Look at `tc_events` and `tc_check hints`: a `hint.pending` line with no later `hint.fired` is a fail. `hint.pending` lines were seen by accident in a run of `test_compact_while_subagent_runs`; the full check was not run by the author.
+- K4, Esc starts a queued compaction. Reported in live use: when a compaction is queued and you press Esc to stop the running turn, the interrupt can raise the idle event, and the compaction starts at once. Check: ask for a long text (`Write a story of 1200 words, no tools`), type `/sctest now test` while it writes, press Esc (`tc_keys Escape`), and read `tc_events`. Ideal: the job waits for the end of a normal turn. A `compact.call` right after the Esc is a fail. Not run by the author.
 - K5, the forced compaction at the hard line has a unit test only in the published notes. See `test_forced_compaction_at_hard_level` for a hand check.
 
 ## Evidence to keep
@@ -69,4 +68,4 @@ K1 is fixed in 0.6. The other checks below are expected to FAIL (the ideal resul
 
 ## Based on
 
-`hooks/register.ts`: the `$.state` atoms (job phase and crossed levels), `recover`, `wake` (`meta.delivered` makes one wake per cycle), session start (restores the job, rearms the deadline), the `hint.pending` path, the idle event. Bench scenario V3-B4 (touch the file after `compact.call`: one wake, one compaction, two `session.start`). K4 comes from a live session report, not from the bench.
+`hooks/register.ts`: the `$.state` atoms (job phase and crossed levels), `recover`, `wake` (`meta.delivered` makes one wake per cycle), session start (restores the job, rearms the deadline), the `hint.pending` path, the idle event.call`: one wake, one compaction, two `session.start`).
