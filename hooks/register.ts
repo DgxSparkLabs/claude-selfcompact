@@ -8,6 +8,7 @@ export type { LevelIn, RLevel }
 import type { Job, Meta } from '../types'
 
 // selfcompact changelog.
+// 0.7.2: the meter row above the prompt and $.ui.status show the descriptive line again (tokens/window, percent, next level with tokens, hard line, queued), set at every point the meter is written.
 // 0.7.1: the default ladder is scaled down to 10 levels (25% to 58%) with the hard line at 60%; bands are soft below 27%, firm 27-47%, urgent from 47%; the hint text is unchanged.
 // 0.7.0: the context meter is refreshed after a compaction you start by hand (/compact) or the engine starts, and after a queue or a drop; /selfcompact and selfcompact_status print two short lines by default (full detail on request); an optional JSON file (selfcompact.json in the Claude config folder) sets the levels, the hint text per level and the hard stop.
 // 0.6.1: hint bands follow absolute context fill (soft below 40%, firm 40-70%, urgent from 70%) instead of level rank; the meter is refreshed right after a compaction and at session start.
@@ -89,13 +90,14 @@ export function nextText(rs: RLevel[], tokens: number): string {
 export type Tone = 'dim' | 'warn' | 'urgent'
 // Index of the first level in the firm third (wordsFor third >= 1); n levels. -1 = no levels.
 export function firmFrom(n: number): number { if (n <= 0) return -1; if (n === 1) return 0; for (let i = 0; i < n; i++) if (Math.floor((i * 3) / n) >= 1) return i; return n - 1 }
-export function meterView(rs: RLevel[], tokens: number, window: number, queued: boolean): { text: string; tone: Tone } {
+export function meterView(rs: RLevel[], tokens: number, window: number, queued: boolean, hard: string | null = null): { text: string; tone: Tone } {
   const pct = window ? Math.round((tokens * 100) / window) : 0
-  const n = rs.find(x => tokens < x.tokens)
   // tone by absolute fill, matching the hint bands (soft/firm/urgent -> dim/warn/urgent); no levels keeps it dim
   const tone: Tone = rs.length === 0 ? 'dim' : pct >= 47 ? 'urgent' : pct >= 27 ? 'warn' : 'dim'
-  const nx = rs.length ? (n ? ` · next ${n.pct}%` : ' · past hints') : ''
-  return { text: `ctx ${pct}%${nx}${queued ? ' · queued' : ''}`, tone }
+  const h = hard ? atTokens(hard, window) : NaN
+  // the descriptive line (the 0.5 status text): tokens/window, percent, next level with tokens, hard line, queued
+  const text = `ctx ${fmt(tokens)}/${fmt(window)} (${pct}%)` + (rs.length ? ` · ${nextText(rs, tokens)}` : '') + (Number.isFinite(h) ? ` · hard ${fmt(h)}` : '') + (queued ? ' · compact queued' : '')
+  return { text, tone }
 }
 export function wakeText(cycle: number, note: string, secs?: number): string {
   const took = secs !== undefined && Number.isFinite(secs) ? ` The compaction took ${Math.max(0, Math.round(secs))} s.` : ''
@@ -369,9 +371,7 @@ function armDeadline($: any, job: Job) {
 }
 
 function status(rs: RLevel[], tokens: number, window: number, hard: string | null) {
-  const pct = window ? Math.round((tokens * 100) / window) : 0
-  const h = hard ? atTokens(hard, window) : NaN
-  return `ctx ${fmt(tokens)}/${fmt(window)} (${pct}%) · ${nextText(rs, tokens)}` + (Number.isFinite(h) ? ` · hard ${fmt(h)}` : '') + (queuedMirror ? ' · compact queued' : '')
+  return meterView(rs, tokens, window, queuedMirror, hard).text
 }
 
 type Via = { main: boolean; deliverable: boolean; via: 'tool' | 'step'; deliver?: (txt: string) => Promise<void> }
@@ -403,7 +403,7 @@ async function checkHints($: any, v: Via): Promise<string | null> {
   })
 }
 async function setMeter($: any, rs: RLevel[], tokens: number, window: number) {
-  try { const m = meterView(rs, tokens, window, queuedMirror); await update($, meterAtom, () => m); $.ui.invalidate('ui.render') } catch { /* the meter never breaks a turn */ }
+  try { const c = await getCfg($); const m = meterView(rs, tokens, window, queuedMirror, c.off ? null : c.hard); await update($, meterAtom, () => m); $.ui.status(m.text); $.ui.invalidate('ui.render') } catch { /* the meter never breaks a turn */ }
 }
 
 async function refreshMeter($: any) {

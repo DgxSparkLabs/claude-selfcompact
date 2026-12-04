@@ -1,6 +1,6 @@
 {
  "name": "selfcompact",
- "version": "0.7.1",
+ "version": "0.7.2",
  "description": "The agent compacts itself with judgment: context hints at every model request and tool result at any mix of token or percent levels, a self_compact tool with a note to self and a choice of when (asap, idle, after_agents), and one wake-up turn afterwards.",
  "types": "./types/index.d.ts",
  "userConfig": {

@@ -1,7 +1,7 @@
 import { atom, read } from 'claude-code'
 import type { Register } from 'claude-code'
 
-// The live context meter: a row above the prompt, on the left ("ctx 34% · next 42%"). register.ts writes the atom on every model request, tool result and turn end.
+// The live context meter: a row above the prompt, on the left ("ctx 190k/1000k (19%) · next: level 1 at 25% (250k) · hard 600k"). register.ts writes the atom on every model request, tool result and turn end.
 // 0.7.1: moved from the BesidePrompt cell (drawn far right, beside the agents list, easy to miss) to an AbovePrompt row.
 // Same atom key as register.ts; the colour is the tone it stored: dim, yellow in the firm band, red in the urgent band.
 const meter = atom({ plugin: 'selfcompact', key: 'meter' } as const, { text: '', tone: 'dim' } as { text: string; tone: 'dim' | 'warn' | 'urgent' })

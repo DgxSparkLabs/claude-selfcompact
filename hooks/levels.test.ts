@@ -89,13 +89,15 @@ test('firmFrom: first level of the firm third', async () => {
 })
 test('meterView: text, next level, tone dim -> warn -> urgent by absolute fill, queued, no levels', async () => {
   const rs = resolveLevels(DEFAULT_LEVELS.map(at => ({ at })), W)
-  expect(meterView(rs, 260_000, W, false)).toEqual({ text: 'ctx 26% · next 32%', tone: 'dim' })   // 26% < 27% = dim
+  expect(meterView(rs, 260_000, W, false)).toEqual({ text: 'ctx 260k/1000k (26%) · next: level 2 at 32% (320k)', tone: 'dim' })   // 26% < 27% = dim
     expect(meterView(rs, 270_000, W, false).tone).toBe('warn')                                       // 27% opens the firm band
   expect(meterView(rs, 460_000, W, false).tone).toBe('warn')                                       // 46% still firm
   expect(meterView(rs, 470_000, W, false).tone).toBe('urgent')                                     // 47% opens the urgent band
-  expect(meterView(rs, 590_000, W, true)).toEqual({ text: 'ctx 59% · past hints · queued', tone: 'urgent' })
-  expect(meterView([], 100_000, W, false)).toEqual({ text: 'ctx 10%', tone: 'dim' })
-  expect(meterView(rs, 10, 0, false).text).toContain('ctx 0%')
+  expect(meterView(rs, 590_000, W, true)).toEqual({ text: 'ctx 590k/1000k (59%) · past all hints · compact queued', tone: 'urgent' })
+  expect(meterView([], 100_000, W, false)).toEqual({ text: 'ctx 100k/1000k (10%)', tone: 'dim' })
+  expect(meterView(rs, 10, 0, false).text).toContain('(0%)')
+  const d = meterView(rs, 190_000, W, true, '60%').text   // the descriptive line: tokens/window, percent, next level with tokens, hard, queued
+  for (const part of ['190k/1000k', '(19%)', 'next: level 1 at 25% (250k)', 'hard 600k', 'compact queued']) expect(d).toContain(part)
 })
 test('wakeText: note word for word, seconds only when known', async () => {
   const a = wakeText(2, 'the note', 12.4)

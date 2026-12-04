@@ -6,6 +6,7 @@ async function meter($: any): Promise<string> {
   const ui = await $.ui.mount({ plugin: 'selfcompact', component: 'AbovePrompt', requestId: 'm', props: {}, surface: 'terminal' })
   const t = await ui.find({ type: 'Text' }); await ui.unmount(); return String(t?.text ?? '')
 }
+const seen: string[] = []   // every $.ui.status text the mod set
 const WINDOW = 1_000_000
 function usage(on: any, box: { tokens: number }, file: string | null = null) {
   on('session.usage', () => ({ value: { context: { tokens: box.tokens, window: WINDOW } } }))
@@ -15,6 +16,7 @@ function usage(on: any, box: { tokens: number }, file: string | null = null) {
   on('env.get', (_: any, e: any) => ({ value: e.name === 'HOME' ? '/h' : undefined }))
   on('fs.exists', (_: any, e: any) => ({ value: file !== null && e.path === '/h/.claude/selfcompact.json' }))
   on('fs.read', () => ({ value: file ?? '' }))
+  on('ui.status', (_: any, e: any) => { seen.push(String(e.text)); return { value: {} } })
   on('ui.toast', () => ({ value: {} }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('tool.register', () => ({ value: {} }))
@@ -22,6 +24,16 @@ function usage(on: any, box: { tokens: number }, file: string | null = null) {
   on('agent.list', () => ({ value: [] }))
   on('config.list', () => ({ value: [] }))
 }
+
+test('the status line and the row above the prompt both show the descriptive text', async ($, on) => {
+  const box = { tokens: 190_000 }
+  usage(on, box)
+  seen.length = 0
+  mock.clock(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true } as any)
+  const row = await meter($)
+  for (const t of [row, seen[seen.length - 1] ?? '']) for (const part of ['190k/1000k', '(19%)', 'next: level 1 at 25% (250k)', 'hard 600k']) expect(t).toContain(part)
+})
 
 test('a /compact started by the person refreshes the meter to the new count (no queued job)', async ($, on) => {
   const box = { tokens: 700_000 }
@@ -31,7 +43,7 @@ test('a /compact started by the person refreshes the meter to the new count (no 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true } as any)
   await $.session.compact({ trigger: 'manual', messages: [MSG], instructions: '' } as any)
   await clock.advance(3000)
-  expect(await meter($)).toContain('ctx 10%')
+  expect(await meter($)).toContain('(10%)')
 })
 
 test('an engine auto-compaction refreshes the meter even when the usage call still reports the old count', async ($, on) => {
@@ -42,7 +54,7 @@ test('an engine auto-compaction refreshes the meter even when the usage call sti
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true } as any)
   await $.session.compact({ trigger: 'auto', messages: [MSG], instructions: '' } as any)
   await clock.advance(3000)
-  expect(await meter($)).toContain('ctx 12%')
+  expect(await meter($)).toContain('(12%)')
 })
 
 // ---- the JSON file, read through the real command ----

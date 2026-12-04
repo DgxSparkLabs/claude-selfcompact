@@ -15,7 +15,7 @@ The recording shows a real Claude Code session with a small model (Haiku). The l
 ## What it does
 
 - **Hints.** After a tool call, and at every model request of the main agent, the mod checks how full the context is. When a level is crossed, the agent gets one short hint. A long stretch without a tool call still gets its hint. A hint is not a rule. The agent weighs it against what it is doing now.
-- **A live meter.** A small cell above the prompt shows the context percent and the next level. Its colour follows how full the context is.
+- **A live meter.** A row above the prompt, and the status line, show the same descriptive text: tokens and window, percent, the next level with its tokens, the hard line, and `compact queued` when one is waiting. The row is cyan below the firm band, yellow in it and red in the urgent band. Example: `ctx 190k/1000k (19%) · next: level 1 at 25% (250k) · hard 600k`.
 - **A `self_compact` tool.** The agent calls it with a note to itself: goal, what is done, next step, open risks. It also says when: `asap`, `idle` or `after_agents`.
 - **Compaction after the turn.** The compaction starts after the agent ends its turn. It never interrupts a running turn. It never holds a message you type.
 - **A wake-up with the note.** Right after the compaction the agent gets one turn that repeats its own note. The turn says how long the compaction took. The mod also saves the note as a named row in the transcript. The agent continues where it was.
@@ -66,7 +66,7 @@ Before and after one self-compaction. Left: the agent has queued `self_compact` 
 |---|---|
 | ![Before: self_compact was called and the compaction is queued](media/self-compact/before.svg) | ![After: the wake-up message holds the note and the agent continues](media/self-compact/after.svg) |
 
-- A meter above the prompt with text such as `ctx 3% · next 25%`. `/selfcompact` shows `ctx 31k/1M (3%) · next: level 2 at 2% (20k)`.
+- A meter row above the prompt, and the status line, with text such as `ctx 31k/1000k (3%) · next: level 1 at 25% (250k) · hard 600k`. `/selfcompact` shows the same line.
 - After a tool result, the agent mentions a `[selfcompact hint: level 1]` line and says what a compaction would lose.
 - After `self_compact`, the tool answers `Compaction queued (when: asap)`. About 2 seconds after the turn ends, the conversation compacts.
 - The agent then gets one message that starts with `[selfcompact wake, cycle 1]`. It repeats the note and goes on.
@@ -290,7 +290,7 @@ A GitHub Actions workflow (`.github/workflows/sanity.yml`) runs every day, on ev
 
 ## Recorded on / Version
 
-Version 0.7.1. The recordings and test bench runs predate 0.6. They do not show the 0.6 features: the `turn.step` hints, the meter, the bands and per-session levels. Tested on Claude Code 2.1.336. A scripted test bench ran the earlier versions in real terminal sessions with a small model. Scenarios: messages typed during a compaction, a mod reload during a compaction, three compactions in an hour, a busy session, background subagents.
+Version 0.7.2. The recordings and test bench runs predate 0.6. They do not show the 0.6 features: the `turn.step` hints, the meter, the bands and per-session levels. Tested on Claude Code 2.1.336. A scripted test bench ran the earlier versions in real terminal sessions with a small model. Scenarios: messages typed during a compaction, a mod reload during a compaction, three compactions in an hour, a busy session, background subagents.
 
 ## License
 
